@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>元素無雙: 五系鏡像防線 v2.4</title>
+<title>元素無雙: 五系鏡像防線 v3.0</title>
 <style>
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   html, body {
@@ -18,19 +18,22 @@
   canvas#gameCanvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
   .hud-top {
-    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 20;
-    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    position: absolute; top: 6px; left: 8px; z-index: 22;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
     pointer-events: none;
   }
+  .hud-btn-row {
+    display: flex; align-items: center; gap: 4px; pointer-events: none;
+  }
   .hud-pill {
-    pointer-events: auto; background: rgba(34, 29, 22, 0.88); color: #f6eedc;
-    border: 1.5px solid #c8a86b; border-radius: 14px; padding: 4px 10px;
-    font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 6px;
+    pointer-events: auto; background: rgba(34, 29, 22, 0.86); color: #f6eedc;
+    border: 1.5px solid #c8a86b; border-radius: 12px; padding: 3px 9px;
+    font-size: 11px; font-weight: 700; display: flex; align-items: center; gap: 6px;
   }
   .hud-btn {
     pointer-events: auto; background: rgba(45, 36, 24, 0.92); color: #f7e7bc;
-    border: 1.5px solid #d4b06a; border-radius: 10px; padding: 5px 8px;
-    font-size: 12px; font-weight: 700; cursor: pointer;
+    border: 1.5px solid #d4b06a; border-radius: 9px; padding: 4px 7px;
+    font-size: 11.5px; font-weight: 700; cursor: pointer;
   }
   .hud-btn:active { transform: scale(0.95); }
 
@@ -114,21 +117,39 @@
   #homeScreen {
     position: absolute; inset: 0; z-index: 30;
     background: linear-gradient(180deg, #dce3cf 0%, #c4d1b2 58%, #8ea175 100%);
-    display: flex; flex-direction: column; justify-content: space-between; padding: 12px;
+    display: flex; flex-direction: column; justify-content: space-between;
   }
-  .home-top { display: flex; justify-content: space-between; align-items: center; gap: 5px; flex-wrap: wrap; }
-  .home-card {
-    background: rgba(250, 244, 228, 0.94); border: 2px solid #5a4630;
-    border-radius: 12px; padding: 5px 8px; color: #2b2116; font-weight: 700; font-size: 11.5px;
+  .player-topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 8px 10px; background: rgba(45, 36, 24, 0.92); border-bottom: 2px solid #c8a86b;
   }
-  .hero-banner { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .player-badge {
+    display: flex; align-items: center; gap: 6px; color: #f8eed8; font-weight: 900; font-size: 12px;
+  }
+  .player-avatar {
+    width: 34px; height: 34px; border-radius: 8px; border: 2px solid #f2b84b; object-fit: cover;
+  }
+  .res-grid {
+    display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end;
+  }
+  .res-pill {
+    background: rgba(250, 244, 228, 0.94); border: 1.5px solid #5a4630;
+    border-radius: 10px; padding: 3px 6px; color: #2b2116; font-weight: 800; font-size: 11px;
+  }
+  .home-body {
+    flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .home-view { display: none; flex-direction: column; gap: 10px; height: 100%; }
+  .home-view.active { display: flex; }
+
+  .hero-banner { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 4px; }
   .hero-emblem {
-    width: 78px; height: 78px; border-radius: 20px; border: 3px solid #56422c;
+    width: 82px; height: 82px; border-radius: 20px; border: 3px solid #56422c;
     box-shadow: 0 6px 16px rgba(34, 28, 18, 0.35); object-fit: cover;
   }
   .stage-box {
-    text-align: center; background: rgba(252, 247, 234, 0.92);
-    border: 2px solid #56422c; border-radius: 18px; padding: 10px;
+    text-align: center; background: rgba(252, 247, 234, 0.93);
+    border: 2px solid #56422c; border-radius: 18px; padding: 12px 10px;
     box-shadow: 0 6px 18px rgba(34, 28, 18, 0.18);
   }
   .stage-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -137,7 +158,7 @@
     background: #f5ebd2; color: #2b2116; font-size: 16px; font-weight: 900; cursor: pointer;
   }
   .battle-btn-row {
-    display: flex; gap: 8px; justify-content: center; align-items: center; margin-top: 8px;
+    display: flex; gap: 8px; justify-content: center; align-items: center; margin-top: 10px;
   }
   .start-btn {
     flex: 1.4; padding: 10px 10px;
@@ -151,22 +172,91 @@
     flex: 1; padding: 10px 8px;
     border-radius: 14px; border: 2.5px solid #1b4332;
     background: linear-gradient(180deg, #52b788, #2d6a4f);
-    color: #fff; font-size: 14px; font-weight: 900; cursor: pointer;
+    color: #fff; font-size: 13.5px; font-weight: 900; cursor: pointer;
     box-shadow: 0 4px 0 #1b4332; display: none;
   }
   .sweep-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #1b4332; }
-  .home-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .tab-btn {
-    padding: 9px 6px; border-radius: 12px; border: 2px solid #4c3a26;
-    background: #efe3c6; color: #2b2116; font-weight: 800; font-size: 12px; cursor: pointer;
-  }
-  .tab-btn.active { background: #3b2d1f; color: #f9e6b3; }
 
-  #homeSubPanel {
-    display: none; background: rgba(252, 247, 234, 0.97);
-    border: 2px solid #56422c; border-radius: 14px; padding: 10px;
-    max-height: 215px; overflow-y: auto;
+  /* 5 大底部導覽列 */
+  .home-tabs {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+    padding: 6px 6px 8px; background: #3b2d1f; border-top: 2px solid #c8a86b;
   }
+  .tab-btn {
+    padding: 7px 2px; border-radius: 10px; border: 1.5px solid #6b5338;
+    background: #52402d; color: #e8dcc4; font-weight: 800; font-size: 11px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+  }
+  .tab-btn.active { background: linear-gradient(180deg, #f2b84b, #cf7a1d); color: #241205; border-color: #ffe066; }
+
+  /* 商城 / 裝備 / 秘境 / 挑戰共用卡片 */
+  .section-card {
+    background: rgba(252, 247, 234, 0.95); border: 2px solid #56422c;
+    border-radius: 14px; padding: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+  }
+  .sub-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+  .sub-tab {
+    flex: 1; padding: 6px; border-radius: 10px; border: 1.5px solid #56422c;
+    background: #efe3c6; color: #2b2116; font-weight: 800; font-size: 12px; cursor: pointer; text-align: center;
+  }
+  .sub-tab.active { background: #3b2d1f; color: #ffe066; }
+
+  /* 裝備系統 6 槽位與背包 */
+  .gear-stage {
+    display: grid; grid-template-columns: 74px 1fr 74px; gap: 8px; align-items: center;
+  }
+  .gear-col { display: flex; flex-direction: column; gap: 8px; }
+  .gear-slot {
+    width: 72px; height: 72px; border-radius: 12px; border: 2.5px solid #7a6248;
+    background: #f5ebd2; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; position: relative; font-size: 10px; font-weight: 800; color: #2b2116;
+  }
+  .gear-slot .g-ico { font-size: 24px; line-height: 1; }
+  .gear-slot .g-lv {
+    position: absolute; top: 2px; right: 3px; background: rgba(30,22,14,0.85);
+    color: #ffe066; font-size: 9px; padding: 1px 4px; border-radius: 6px;
+  }
+  .rar-1 { border-color: #2f9e44 !important; background: #ebfbee !important; }
+  .rar-2 { border-color: #1971c2 !important; background: #e7f5ff !important; }
+  .rar-3 { border-color: #9c36b5 !important; background: #f8f0fc !important; }
+  .rar-4 { border-color: #e8590c !important; background: #fff4e6 !important; }
+
+  .gear-hero-center {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    text-align: center;
+  }
+  .gear-hero-img { width: 104px; height: 104px; object-fit: contain; }
+  .bag-grid {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-height: 175px; overflow-y: auto; padding-top: 4px;
+  }
+  .bag-item {
+    aspect-ratio: 1; border-radius: 10px; border: 2px solid #7a6248; background: #fffaf0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; font-size: 9.5px; font-weight: 800; position: relative;
+  }
+  .bag-item .b-ico { font-size: 20px; line-height: 1; }
+
+  /* 秘境(青丘)節點地圖 */
+  .realm-map {
+    position: relative; flex: 1; min-height: 360px; border-radius: 16px; border: 2px solid #56422c;
+    background: radial-gradient(circle at 50% 25%, #e6eedb 0%, #b4c8a4 60%, #7d9670 100%);
+    padding: 14px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; align-content: start;
+  }
+  .realm-node {
+    background: rgba(252, 247, 234, 0.94); border: 2px solid #56422c; border-radius: 14px;
+    padding: 12px 8px; text-align: center; cursor: pointer; display: flex; flex-direction: column;
+    align-items: center; gap: 4px; box-shadow: 0 4px 10px rgba(0,0,0,0.16);
+  }
+  .realm-node.locked { opacity: 0.55; filter: grayscale(0.6); cursor: not-allowed; }
+  .realm-node .n-ico { font-size: 28px; }
+
+  /* 挑戰卡片 */
+  .challenge-card {
+    background: linear-gradient(135deg, #3c2a21 0%, #241914 100%);
+    border: 2.5px solid #d4b06a; border-radius: 16px; padding: 14px; color: #f8eed8;
+    display: flex; flex-direction: column; gap: 8px; box-shadow: 0 6px 16px rgba(0,0,0,0.35);
+  }
+  .btn-danger { background: #c92a2a; color: #fff; border-color: #7f1d1d; }
   .elem-filter-row { display: flex; gap: 4px; margin-bottom: 8px; }
   .elem-pill {
     flex: 1; padding: 5px 2px; border-radius: 8px; border: 1.5px solid #56422c;
@@ -312,17 +402,17 @@
   </button>
 
   <div class="hud-top" id="battleHud" style="display:none;">
+    <div class="hud-btn-row">
+      <button class="hud-btn" id="btnExit">🏠</button>
+      <button class="hud-btn" id="btnPause">⏸</button>
+      <button class="hud-btn" id="btnSpeed">1.0x</button>
+      <button class="hud-btn" id="btnSound">🔊</button>
+      <button class="hud-btn" id="btnOverview">📜</button>
+    </div>
     <div class="hud-pill">
       <span id="hudStage">第1關</span>
       <span id="hudWave">波次 1/15</span>
       <span id="hudLv">Lv.1</span>
-    </div>
-    <div style="display:flex; gap:5px;">
-      <button class="hud-btn" id="btnOverview">📜</button>
-      <button class="hud-btn" id="btnSound">🔊</button>
-      <button class="hud-btn" id="btnSpeed">1.0x</button>
-      <button class="hud-btn" id="btnPause">⏸</button>
-      <button class="hud-btn" id="btnExit">🏠</button>
     </div>
   </div>
 
@@ -333,46 +423,173 @@
   </div>
 
   <div id="homeScreen">
-    <div class="home-top">
-      <div class="home-card">⭐ <span id="homeStars">0</span>/18</div>
-      <div class="home-card">🪙 <span id="homeGold">300</span></div>
-      <div class="home-card">📜 卷軸 <span id="homeScrolls">3</span></div>
-      <div class="home-card" style="cursor:pointer;" id="btnRefillStamina">🍵 <span id="homeStamina">30/30</span> <span class="reward-tag">+15</span></div>
-    </div>
-
-    <div class="hero-banner">
-      <img src="images/app_icon.jpg" alt="五系防線" class="hero-emblem" />
-      <div style="font-size:19px; font-weight:900; color:#2b1e11; letter-spacing:1px;">元素無雙: 五系鏡像防線</div>
-    </div>
-
-    <div class="stage-box">
-      <div style="font-size:12px; color:#6b5338; font-weight:700;" id="homeStarsBadge">尚未通關</div>
-      <div class="stage-nav" style="margin-top:4px;">
-        <button class="arrow-btn" id="prevStage">◀</button>
+    <!-- 頂部常駐玩家資訊與貨幣列 -->
+    <div class="player-topbar">
+      <div class="player-badge">
+        <img src="images/app_icon.jpg" class="player-avatar" alt="頭像" />
         <div>
-          <div style="font-size:18px; font-weight:900; color:#2b1e11;" id="homeStageTitle">第1關·赤壁初戰 (新手)</div>
-          <div style="font-size:11.5px; color:#57422a; margin-top:2px;" id="homeStageInfo">對手: 烈焰先鋒 | 掉落: 🪙130 📜x2</div>
+          <div style="font-size:12px;">道長 · ⭐<span id="homeStars">0</span>/18</div>
+          <div style="font-size:10px; color:#ffd43b;">戰力 <span id="homePower">100</span></div>
         </div>
-        <button class="arrow-btn" id="nextStage">▶</button>
       </div>
-      <div style="font-size:11.5px; color:#7a5c38; margin-top:4px;" id="homeBestTime">最佳通關耗時: --</div>
-      <div class="battle-btn-row">
-        <button class="start-btn" id="btnStartBattle">開始對決 (🍵-5)</button>
-        <button class="sweep-btn" id="btnSweepStage">⚡ 一鍵掃蕩 (🍵-5)</button>
-      </div>
-      <div style="display:flex; gap:6px; margin-top:8px; justify-content:center; flex-wrap:wrap;">
-        <button class="tab-btn" style="padding:5px 8px; font-size:11px;" id="btnChest">🧰 星星寶箱</button>
-        <button class="tab-btn" style="padding:5px 8px; font-size:11px;" id="btnPatrol">🚩 巡邏領獎</button>
-        <button class="tab-btn" style="padding:5px 8px; font-size:11px; background:#fff3bf;" id="btnPatrol2x">🎁 巡邏雙倍 <span class="reward-tag">激勵</span></button>
+      <div class="res-grid">
+        <div class="res-pill">🪙 <span id="homeGold">300</span></div>
+        <div class="res-pill">📜 <span id="homeScrolls">3</span></div>
+        <div class="res-pill">🪨 <span id="homeStones">10</span></div>
+        <div class="res-pill" style="cursor:pointer;" id="btnRefillStamina">🍵 <span id="homeStamina">30/30</span><span class="reward-tag">+15</span></div>
       </div>
     </div>
 
-    <div id="homeSubPanel"></div>
+    <!-- 中間主內容區 (5 大分頁) -->
+    <div class="home-body">
+      <!-- 1. 商城 -->
+      <div class="home-view" id="viewShop">
+        <div style="text-align:center; font-size:17px; font-weight:900; color:#2b1e11;">🏮 山海商店 (全金幣購買)</div>
+        <div class="sub-tabs">
+          <div class="sub-tab active" data-shoptab="chest">🎁 裝備寶箱</div>
+          <div class="sub-tab" data-shoptab="daily">📅 每日特惠</div>
+          <div class="sub-tab" data-shoptab="res">📦 資源商店</div>
+        </div>
+        <div id="shopContent" style="display:flex; flex-direction:column; gap:10px;"></div>
+      </div>
 
+      <!-- 2. 裝備 -->
+      <div class="home-view" id="viewGear">
+        <div class="section-card">
+          <div class="gear-stage">
+            <div class="gear-col" id="gearColLeft"></div>
+            <div class="gear-hero-center">
+              <div style="font-size:13px; font-weight:900; color:#9c2b1b;">⚔️ 總攻擊 <span id="gearTotalAtk">0</span></div>
+              <img src="images/hero_player.png" class="gear-hero-img" alt="主角" />
+              <div style="font-size:11px; color:#4d3d2c; font-weight:800;">
+                🛡️ 城牆 <span id="gearTotalWall">0</span> | 💥 暴擊 <span id="gearTotalCrit">0%</span>
+              </div>
+            </div>
+            <div class="gear-col" id="gearColRight"></div>
+          </div>
+        </div>
+        <div class="section-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span style="font-size:13px; font-weight:900;">🎒 裝備背包 (<span id="bagCount">0</span>)</span>
+            <button class="btn-action btn-primary" style="width:auto; margin:0; padding:5px 10px; font-size:11.5px;" id="btnAutoMerge">✨ 一鍵三合一合成</button>
+          </div>
+          <div class="bag-grid" id="gearBagGrid"></div>
+        </div>
+      </div>
+
+      <!-- 3. 戰鬥 (預設主畫面) -->
+      <div class="home-view active" id="viewBattle">
+        <div class="hero-banner">
+          <img src="images/app_icon.jpg" alt="五系防線" class="hero-emblem" />
+          <div style="font-size:19px; font-weight:900; color:#2b1e11; letter-spacing:1px;">元素無雙: 五系鏡像防線</div>
+        </div>
+
+        <div class="stage-box">
+          <div style="font-size:12px; color:#6b5338; font-weight:700;" id="homeStarsBadge">尚未通關</div>
+          <div class="stage-nav" style="margin-top:4px;">
+            <button class="arrow-btn" id="prevStage">◀</button>
+            <div>
+              <div style="font-size:18px; font-weight:900; color:#2b1e11;" id="homeStageTitle">第1關·赤壁初戰 (新手)</div>
+              <div style="font-size:11.5px; color:#57422a; margin-top:2px;" id="homeStageInfo">對手: 烈焰先鋒 | 掉落: 🪙130 📜x2</div>
+            </div>
+            <button class="arrow-btn" id="nextStage">▶</button>
+          </div>
+          <div style="font-size:11.5px; color:#7a5c38; margin-top:4px;" id="homeBestTime">最佳通關耗時: --</div>
+          <div class="battle-btn-row">
+            <button class="start-btn" id="btnStartBattle">開始對決 (🍵-5)</button>
+            <button class="sweep-btn" id="btnSweepStage">⚡ 一鍵掃蕩 (🍵-5)</button>
+          </div>
+          <div style="display:flex; gap:6px; margin-top:10px; justify-content:center; flex-wrap:wrap;">
+            <button class="sub-tab" style="flex:none; padding:6px 10px; font-size:11.5px;" id="btnChest">🧰 星星寶箱</button>
+            <button class="sub-tab" style="flex:none; padding:6px 10px; font-size:11.5px;" id="btnPatrol">🚩 巡邏領獎</button>
+            <button class="sub-tab" style="flex:none; padding:6px 10px; font-size:11.5px; background:#fff3bf;" id="btnPatrol2x">🎁 巡邏雙倍 <span class="reward-tag">激勵</span></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. 秘境 (青丘節點) -->
+      <div class="home-view" id="viewRealm">
+        <div style="text-align:center; font-size:17px; font-weight:900; color:#2b1e11;">⛰️ 青丘秘境 · 養成修煉</div>
+        <div class="realm-map">
+          <div class="realm-node" id="nodeStoneArray">
+            <div class="n-ico">🪨</div>
+            <div style="font-weight:900; font-size:13px;">五行石陣</div>
+            <div style="font-size:10.5px; color:#5a4630;">消耗陣石強化元素與城牆</div>
+          </div>
+          <div class="realm-node" id="nodeSpells">
+            <div class="n-ico">🔥</div>
+            <div style="font-weight:900; font-size:13px;">法術研習</div>
+            <div style="font-size:10.5px; color:#5a4630;">消耗卷軸解鎖2~4階法術</div>
+          </div>
+          <div class="realm-node" id="nodeForge">
+            <div class="n-ico">🔨</div>
+            <div style="font-weight:900; font-size:13px;">城防工坊</div>
+            <div style="font-size:10.5px; color:#5a4630;">永久提升城牆耐久與攻擊</div>
+          </div>
+          <div class="realm-node" id="nodeCodex">
+            <div class="n-ico">📖</div>
+            <div style="font-weight:900; font-size:13px;">妖魔圖鑑</div>
+            <div style="font-size:10.5px; color:#5a4630;">查看怪物與五系終極進化</div>
+          </div>
+          <div class="realm-node locked">
+            <div class="n-ico">🦊</div>
+            <div style="font-weight:900; font-size:13px;">靈寵樂園</div>
+            <div style="font-size:10.5px; color:#5a4630;">敬請期待</div>
+          </div>
+          <div class="realm-node locked">
+            <div class="n-ico">🏺</div>
+            <div style="font-weight:900; font-size:13px;">上古法寶</div>
+            <div style="font-size:10.5px; color:#5a4630;">敬請期待</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. 挑戰 (非鏡像純肉鴿) -->
+      <div class="home-view" id="viewChallenge">
+        <div style="text-align:center; font-size:17px; font-weight:900; color:#2b1e11;">🥁 試煉挑戰 (無鏡像純肉鴿)</div>
+        <div class="challenge-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="font-size:19px; font-weight:900; color:#ffd43b;">🌀 無盡幻境</div>
+            <div style="font-size:11.5px; color:#a5d8ff;">最高紀錄: 第 <span id="endlessBestWave">0</span> 波</div>
+          </div>
+          <div style="font-size:12px; color:#e8dcc4; line-height:1.45;">
+            取消鏡像對手! 怪物從頂端無止盡湧出, 考驗純肉鴿構築能撐到第幾波. 依波次結算大量 🪙金幣 與 🪨陣石!
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+            <span style="font-size:12px;">今日次數: <b id="endlessTriesTxt">5/5</b></span>
+            <div style="display:flex; gap:6px;">
+              <button class="btn-action btn-reward" style="width:auto; margin:0; padding:6px 10px; font-size:11.5px;" id="btnRefillEndless">🎁 補次數</button>
+              <button class="btn-action btn-primary" style="width:auto; margin:0; padding:6px 14px; font-size:13px;" id="btnStartEndless">⚔️ 開始挑戰</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="challenge-card" style="background:linear-gradient(135deg,#4a1c1a 0%,#260e0d 100%); border-color:#ff8787;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="font-size:19px; font-weight:900; color:#ff8787;">👹 上古兇獸</div>
+            <div style="font-size:11.5px; color:#ffe066;">最高傷害: <span id="bossBestDmgTxt">0</span></div>
+          </div>
+          <div style="font-size:12px; color:#f1d7d5; line-height:1.45;">
+            限時 60 秒全力轟炸巨型上古兇獸! 依造成的總傷害發放 🪙金幣 與隨機裝備!
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+            <span style="font-size:12px;">今日次數: <b id="bossTriesTxt">2/2</b></span>
+            <div style="display:flex; gap:6px;">
+              <button class="btn-action btn-reward" style="width:auto; margin:0; padding:6px 10px; font-size:11.5px;" id="btnRefillBoss">🎁 補次數</button>
+              <button class="btn-action btn-primary" style="width:auto; margin:0; padding:6px 14px; font-size:13px;" id="btnStartBoss">⚔️ 開始討伐</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部 5 大主分頁導覽列 -->
     <div class="home-tabs">
-      <button class="tab-btn" id="tabForge">🛡️ 城防養成</button>
-      <button class="tab-btn active" id="tabBattle">⚔️ 鏡像對戰</button>
-      <button class="tab-btn" id="tabSpells">📚 法術研習</button>
+      <button class="tab-btn" data-nav="viewShop"><span>🛒</span><span>商城</span></button>
+      <button class="tab-btn" data-nav="viewGear"><span>🛡️</span><span>裝備</span></button>
+      <button class="tab-btn active" data-nav="viewBattle"><span>⚔️</span><span>戰鬥</span></button>
+      <button class="tab-btn" data-nav="viewRealm"><span>⛰️</span><span>秘境</span></button>
+      <button class="tab-btn" data-nav="viewChallenge"><span>🥁</span><span>挑戰</span></button>
     </div>
   </div>
 
@@ -515,14 +732,46 @@
     boss:    { name: '魔甲首領', img: 'images/mob_boss.png',    desc: '第15波登場 | 持續重擊城牆' }
   };
 
-  // ===== 5. 存檔 =====
-  const STORAGE_KEY = 'elem_td_save_v20';
+  // ===== 5. 裝備 / 石陣 / 商城設定與存檔 =====
+  const GEAR_SLOTS = [
+    { key: 'weapon', name: '武器', icon: '🗡️', stat: 'atk',  base: 12, desc: '基礎攻擊' },
+    { key: 'helm',   name: '頭盔', icon: '🪖', stat: 'wall', base: 180, desc: '城牆血量' },
+    { key: 'neck',   name: '項鍊', icon: '📿', stat: 'skillPct', base: 6, desc: '技能增傷%' },
+    { key: 'armor',  name: '護甲', icon: '🛡️', stat: 'wall', base: 240, desc: '城牆血量' },
+    { key: 'boots',  name: '戰靴', icon: '👢', stat: 'spdPct', base: 4, desc: '普攻攻速%' },
+    { key: 'ring',   name: '法寶', icon: '💍', stat: 'critPct', base: 5, desc: '暴擊率%' }
+  ];
+  const RARITY_META = {
+    1: { name: '普通', color: '#2f9e44', mult: 1.0 },
+    2: { name: '優秀', color: '#1971c2', mult: 1.7 },
+    3: { name: '傑出', color: '#9c36b5', mult: 2.8 },
+    4: { name: '傳說', color: '#e8590c', mult: 4.5 }
+  };
+  const STONE_NODES = [
+    { key: 'thunder', name: '雷紋陣', icon: '⚡', desc: '全雷系技能傷害 +8%/級' },
+    { key: 'ice',     name: '玄冰陣', icon: '❄️', desc: '全冰系技能傷害 +8%/級, 凍結+0.15s' },
+    { key: 'fire',    name: '離火陣', icon: '🔥', desc: '全火系技能傷害 +8%/級' },
+    { key: 'poison',  name: '萬毒陣', icon: '☠️', desc: '全毒系技能傷害 +8%/級, 毒上限+1' },
+    { key: 'wall',    name: '鎮城陣', icon: '🏰', desc: '城牆血量 +10%/級, 每5秒自回血' }
+  ];
+
+  const STORAGE_KEY = 'elem_td_save_v30';
   let save = {
-    gold: 300, scrolls: 3,
+    gold: 400, scrolls: 3, stones: 10,
     stamina: 30, maxStamina: 30, lastStaminaTick: Date.now(),
     stars: {}, bestTimes: {}, claimedChests: [],
     wallLv: 1, atkLv: 1,
-    unlockedSpells: ['thunder_1', 'ice_1', 'fire_1', 'poison_1', 'basic_1']
+    unlockedSpells: ['thunder_1', 'ice_1', 'fire_1', 'poison_1', 'basic_1'],
+    equipped: { weapon: { slot:'weapon', rarity:1 }, helm:null, neck:null, armor:null, boots:null, ring:null },
+    slotLvs: { weapon: 1, helm: 1, neck: 1, armor: 1, boots: 1, ring: 1 },
+    bag: [
+      { id: 'g_init1', slot: 'armor', rarity: 1 },
+      { id: 'g_init2', slot: 'boots', rarity: 1 }
+    ],
+    stoneArray: { thunder: 0, ice: 0, fire: 0, poison: 0, wall: 0 },
+    pityNormal: 0, pityHigh: 0, freeChestClaimed: false,
+    endlessBest: 0, endlessTries: 5,
+    bossBestDmg: 0, bossTries: 2
   };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -537,6 +786,41 @@
       save.stamina = Math.min(save.maxStamina, save.stamina + diffMin);
       save.lastStaminaTick = now; persist();
     }
+  }
+
+  function calcPlayerStats() {
+    let atk = 28 + (save.atkLv - 1) * 8;
+    let wall = 2400 + (save.wallLv - 1) * 380;
+    let skillPct = 0, spdPct = 0, critPct = 5;
+
+    for (const meta of GEAR_SLOTS) {
+      const item = save.equipped[meta.key];
+      const slv = save.slotLvs[meta.key] || 1;
+      if (!item) continue;
+      const val = Math.round(meta.base * RARITY_META[item.rarity].mult * (1 + (slv - 1) * 0.22));
+      if (meta.stat === 'atk') atk += val;
+      if (meta.stat === 'wall') wall += val;
+      if (meta.stat === 'skillPct') skillPct += val;
+      if (meta.stat === 'spdPct') spdPct += val;
+      if (meta.stat === 'critPct') critPct += val;
+    }
+
+    const sa = save.stoneArray;
+    wall = Math.round(wall * (1 + (sa.wall || 0) * 0.10));
+    const power = Math.round(atk * 10 + wall * 0.15 + (skillPct + spdPct + critPct) * 8 + Object.values(sa).reduce((a,b)=>a+b,0) * 45);
+    return {
+      atk, wall, skillPct, spdPct, critPct, power,
+      elemBonus: {
+        thunder: 1 + (sa.thunder || 0) * 0.08,
+        ice:     1 + (sa.ice || 0) * 0.08,
+        fire:    1 + (sa.fire || 0) * 0.08,
+        poison:  1 + (sa.poison || 0) * 0.08,
+        basic:   1.0
+      },
+      wallRegen: (sa.wall || 0) * 18,
+      extraFreeze: (sa.ice || 0) * 0.15,
+      extraPoisonCap: sa.poison || 0
+    };
   }
 
   // ===== 6. 畫布與對戰狀態 =====
@@ -561,7 +845,8 @@
   const MAX_PARTICLES = 210;
   function spawnParticle(x, y, vx, vy, size, color, life, shape = 'circle', side = 'player') {
     if (!battle) return;
-    if (side === 'player' && y <= splitY + 2) return;
+    const minY = battle.mode === 'main' ? (splitY + 2) : 2;
+    if (side === 'player' && y <= minY) return;
     if (side === 'rival' && y >= splitY - 2) return;
     if (battle.particles.length >= MAX_PARTICLES) battle.particles.shift();
     battle.particles.push({ x, y, vx, vy, size, color, life, maxLife: life, shape, side, rot: Math.random() * 6.28 });
@@ -600,9 +885,17 @@
 
   function damageEnemy(e, rawDmg, elem = 'basic', isSkill = false, isCrit = false) {
     if (!e || e.hp <= 0) return 0;
-    const vulMult = e.brittle > 0 ? 1.4 : 1.0;
-    const finalDmg = Math.max(1, Math.round(rawDmg * vulMult));
+    const st = battle.stats;
+    let dmgMult = (e.brittle > 0 ? 1.4 : 1.0);
+    if (e.side === 'player') {
+      dmgMult *= (st.elemBonus[elem] || 1.0);
+      if (isSkill) dmgMult *= (1 + st.skillPct / 100);
+      if (!isCrit && Math.random() * 100 < st.critPct) isCrit = true;
+      if (isCrit) dmgMult *= 1.5;
+    }
+    const finalDmg = Math.max(1, Math.round(rawDmg * dmgMult));
     e.hp -= finalDmg;
+    if (battle.mode === 'boss' && e.side === 'player') battle.bossTotalDmg += finalDmg;
     e.hitFlash = 0.095;
     e.hitBounce = 1.0;
     if (e.side === 'player') {
@@ -662,12 +955,15 @@
     battle.shakeTimer = Math.max(battle.shakeTimer, dur);
   }
 
-  function createBattleState(stage) {
-    const baseWall = 2400 + (save.wallLv - 1) * 380;
-    const rivalWall = Math.round((2000 + stage.id * 450) * stage.rivalScale);
+  function createBattleState(stage, mode = 'main') {
+    const stats = calcPlayerStats();
+    const baseWall = stats.wall;
+    const rivalWall = mode === 'main' ? Math.round((2000 + stage.id * 450) * stage.rivalScale) : 999999;
     return {
-      stage, time: 0, paused: true, ended: false, speed: 1.0,
-      wave: 1, maxWaves: 15, waveTimer: 0, spawnTimer: 0, spawnedInWave: 0, toSpawnInWave: stage.id === 1 ? 5 : 6,
+      stage, mode, stats, time: 0, paused: true, ended: false, speed: 1.0,
+      wave: 1, maxWaves: mode === 'endless' ? 999 : (mode === 'boss' ? 1 : 15),
+      waveTimer: 0, spawnTimer: 0, spawnedInWave: 0, toSpawnInWave: stage.id === 1 ? 5 : 6,
+      bossTimeLeft: 60.0, bossTotalDmg: 0, bossSpawned: false, regenTimer: 5.0,
       level: 1, exp: 0, nextExp: 42,
       freeRefreshes: 2, rewardRefreshes: 2, knockbacksLeft: 1, superDrawLeft: 1,
       knockbackHoldTimer: 0, scrollSpawnTimer: 30, scrollActiveTimer: 0, rivalDrawTimer: 22,
@@ -677,7 +973,7 @@
       ambientTimer: 0,
       player: {
         wallHp: baseWall, wallMaxHp: baseWall, recoil: 0,
-        atk: 28 + (save.atkLv - 1) * 8, atkCd: 0, atkInterval: 0.92,
+        atk: stats.atk, atkCd: 0, atkInterval: Math.max(0.45, 0.92 / (1 + stats.spdPct / 100)),
         projectiles: 1, pierce: 1, shotCounter: 0, crossbowCd: 4.0,
         spellLvs: {}, activeSlots: [], buffs: { seal: 0, thunderHaste: 0 }
       },
@@ -1044,14 +1340,15 @@
   // ===== 11. 戰鬥主迴圈 =====
   function spawnEnemy(side, isBoss = false) {
     const st = battle.stage;
-    const waveMult = 1 + (battle.wave - 1) * (st.id === 1 ? 0.09 : 0.14);
-    const sideMult = side === 'rival' ? st.rivalScale : st.scale;
+    const isMain = battle.mode === 'main';
+    const waveMult = battle.mode === 'endless' ? (1 + (battle.wave - 1) * 0.22) : (1 + (battle.wave - 1) * (st.id === 1 ? 0.09 : 0.14));
+    const sideMult = isMain ? (side === 'rival' ? st.rivalScale : st.scale) : 1.0;
     const elems = ['fire', 'ice', 'thunder', 'wind'];
     const elem = isBoss ? st.elem : elems[(battle.wave + battle.spawnedInWave) % elems.length];
     const hp = Math.round((isBoss ? 520 : 72) * waveMult * sideMult);
-    const spd = (isBoss ? 22 : (st.id === 1 ? 29 : 34) + Math.min(20, battle.wave * 1.1)) * (side === 'rival' && battle.rival.buffs.rage > 0 ? 1.55 : 1);
+    const spd = (isBoss ? 24 : (st.id === 1 && isMain ? 29 : 36) + Math.min(24, battle.wave * 1.2)) * (side === 'rival' && battle.rival.buffs.rage > 0 ? 1.55 : 1);
     const x = 38 + Math.random() * (W - 76);
-    const y = side === 'player' ? splitY + 20 : splitY - 20;
+    const y = isMain ? (side === 'player' ? splitY + 20 : splitY - 20) : 28;
     battle.enemies.push({
       side, x, y, hp, maxHp: hp, spd,
       dmg: Math.round((isBoss ? 68 : 15) * waveMult * sideMult),
@@ -1186,36 +1483,61 @@
       }
     }
 
-    // 繪靈卷軸計時
-    if (battle.scrollActiveTimer > 0) {
-      battle.scrollActiveTimer -= dt;
-      if (battle.scrollActiveTimer <= 0) hideMapScroll();
-      else mapScrollSec.textContent = Math.ceil(battle.scrollActiveTimer) + 's';
+    // 鎮城陣每 5 秒自動回血
+    if (battle.stats.wallRegen > 0) {
+      battle.regenTimer -= dt;
+      if (battle.regenTimer <= 0) {
+        battle.regenTimer = 5.0;
+        battle.player.wallHp = Math.min(battle.player.wallMaxHp, battle.player.wallHp + battle.stats.wallRegen);
+      }
+    }
+
+    // 只有主線鏡像模式有塗鴉卷軸與對手封印
+    if (battle.mode === 'main') {
+      if (battle.scrollActiveTimer > 0) {
+        battle.scrollActiveTimer -= dt;
+        if (battle.scrollActiveTimer <= 0) hideMapScroll();
+        else mapScrollSec.textContent = Math.ceil(battle.scrollActiveTimer) + 's';
+      } else {
+        battle.scrollSpawnTimer -= dt;
+        if (battle.scrollSpawnTimer <= 0) { battle.scrollSpawnTimer = 30.0; spawnMapScroll(); }
+      }
+      if (battle.stage.id >= 2) {
+        battle.rivalDrawTimer -= dt;
+        if (battle.rivalDrawTimer <= 0) { battle.rivalDrawTimer = 24; spawnRivalInkBlot(); }
+      }
+    }
+
+    // 波次與刷怪 (區分主線 / 無盡幻境 / 上古兇獸)
+    if (battle.mode === 'boss') {
+      battle.bossTimeLeft -= dt;
+      if (!battle.bossSpawned) {
+        battle.bossSpawned = true;
+        battle.enemies.push({
+          side: 'player', x: W * 0.5, y: 120, hp: 9999999, maxHp: 9999999, spd: 8,
+          dmg: 35, elem: 'fire', radius: 42, isBoss: true, attacking: false, atkTimer: 1.5,
+          hitFlash: 0, hitBounce: 0, freeze: 0, slow: 0, poison: 0, burn: 0, brittle: 0, weaken: 0, paralyzeFx: 0, chainBurn: false
+        });
+      }
+      if (battle.bossTimeLeft <= 0) { finishBattle(true); return; }
     } else {
-      battle.scrollSpawnTimer -= dt;
-      if (battle.scrollSpawnTimer <= 0) { battle.scrollSpawnTimer = 30.0; spawnMapScroll(); }
-    }
-
-    if (battle.stage.id >= 2) {
-      battle.rivalDrawTimer -= dt;
-      if (battle.rivalDrawTimer <= 0) { battle.rivalDrawTimer = 24; spawnRivalInkBlot(); }
-    }
-
-    // 波次與刷怪
-    battle.waveTimer += dt;
-    battle.spawnTimer -= dt;
-    if (battle.spawnedInWave < battle.toSpawnInWave && battle.spawnTimer <= 0) {
-      const isBossWave = battle.wave === battle.maxWaves && battle.spawnedInWave === 0;
-      const isHordeWave = battle.wave % 5 === 0;
-      spawnEnemy('player', isBossWave);
-      spawnEnemy('rival', isBossWave);
-      battle.spawnedInWave++;
-      battle.spawnTimer = isHordeWave ? 0.6 : (battle.stage.id === 1 ? 1.35 : 1.15);
-    }
-    if (battle.spawnedInWave >= battle.toSpawnInWave && battle.waveTimer >= 7.5 && battle.wave < battle.maxWaves) {
-      battle.wave++; battle.waveTimer = 0; battle.spawnedInWave = 0;
-      battle.toSpawnInWave = battle.wave % 5 === 0 ? (battle.stage.id === 1 ? 10 : 14) : 6 + Math.floor(battle.wave * 0.6);
-      if (battle.wave % 5 === 0) showSkillBanner(`⚠️ 第${battle.wave}波 屍潮來襲!`, '#ff6b6b');
+      battle.waveTimer += dt;
+      battle.spawnTimer -= dt;
+      if (battle.spawnedInWave < battle.toSpawnInWave && battle.spawnTimer <= 0) {
+        const isBossWave = battle.mode === 'endless'
+          ? (battle.wave % 5 === 0 && battle.spawnedInWave === 0)
+          : (battle.wave === battle.maxWaves && battle.spawnedInWave === 0);
+        const isHordeWave = battle.wave % 5 === 0;
+        spawnEnemy('player', isBossWave);
+        if (battle.mode === 'main') spawnEnemy('rival', isBossWave);
+        battle.spawnedInWave++;
+        battle.spawnTimer = isHordeWave ? 0.55 : (battle.stage.id === 1 && battle.mode === 'main' ? 1.35 : 1.05);
+      }
+      if (battle.spawnedInWave >= battle.toSpawnInWave && battle.waveTimer >= 7.5 && battle.wave < battle.maxWaves) {
+        battle.wave++; battle.waveTimer = 0; battle.spawnedInWave = 0;
+        battle.toSpawnInWave = battle.wave % 5 === 0 ? (battle.stage.id === 1 && battle.mode === 'main' ? 10 : 14) : 6 + Math.floor(battle.wave * 0.65);
+        if (battle.wave % 5 === 0) showSkillBanner(`⚠️ 第${battle.wave}波 首領屍潮!`, '#ff6b6b');
+      }
     }
 
     // 玩家普攻 + 普攻系高階被動
@@ -1288,8 +1610,9 @@
     }
     renderSkillSlots();
 
-    // 對手 AI
+    // 對手 AI (僅主線鏡像模式)
     const r = battle.rival;
+    if (battle.mode === 'main') {
     if (r.buffs.rage > 0) r.buffs.rage -= dt;
     if (r.buffs.slow > 0) r.buffs.slow -= dt;
     if (r.buffs.seal > 0) r.buffs.seal -= dt;
@@ -1307,6 +1630,7 @@
         rMobs.forEach(m => { damageEnemy(m, Math.round(r.atk * 1.85), 'fire', true, false); });
         if (rMobs.length > 0) addJaggedBolt(W*0.5, 66, rMobs[0].x, rMobs[0].y, '#ff8787', 3, 0.32);
       }
+    }
     }
 
     // 地面領域結算與動態粒子
@@ -1382,7 +1706,7 @@
       } else if (b.kind === 'orb') {
         b.life -= dt;
         let bounced = false;
-        const topBound = splitY + 6 + b.radius;
+        const topBound = (battle.mode === 'main' ? splitY + 6 : 16) + b.radius;
         const botBound = H - 84 - b.radius;
         if (b.x - b.radius <= 0) { b.x = b.radius; b.vx = Math.abs(b.vx); bounced = true; }
         else if (b.x + b.radius >= W) { b.x = W - b.radius; b.vx = -Math.abs(b.vx); bounced = true; }
@@ -1430,7 +1754,7 @@
       }
 
       if (b.x < -15 || b.x > W + 15 || b.y < -15 || b.y > H + 15 ||
-          (b.side === 'player' && b.y <= splitY) || (b.side === 'rival' && b.y >= splitY)) {
+          (b.side === 'player' && battle.mode === 'main' && b.y <= splitY) || (b.side === 'rival' && b.y >= splitY)) {
         if (b.kind === 'dragon' && b.leaveFirewall && b.side === 'player') {
           battle.zones.push({ side:'player', x:b.x, y:splitY + 18, radius:78, life:3.5, maxLife:3.5, tickTimer:0, dmg:Math.round(b.dmg * 0.35), kind:'firewall', color:'#ff6b35' });
         }
@@ -1603,12 +1927,24 @@
       }
     }
 
-    document.getElementById('hudStage').textContent = battle.stage.name.split('·')[0];
-    document.getElementById('hudWave').textContent = `波次 ${battle.wave}/${battle.maxWaves}`;
+    if (battle.mode === 'endless') {
+      document.getElementById('hudStage').textContent = '無盡幻境';
+      document.getElementById('hudWave').textContent = `第 ${battle.wave} 波`;
+    } else if (battle.mode === 'boss') {
+      document.getElementById('hudStage').textContent = '上古兇獸';
+      document.getElementById('hudWave').textContent = `剩餘 ${Math.ceil(battle.bossTimeLeft)}s | 傷 ${battle.bossTotalDmg}`;
+    } else {
+      document.getElementById('hudStage').textContent = battle.stage.name.split('·')[0];
+      document.getElementById('hudWave').textContent = `波次 ${battle.wave}/${battle.maxWaves}`;
+    }
     document.getElementById('hudLv').textContent = `Lv.${battle.level}`;
 
     if (battle.pendingDrafts > 0 && !battle.paused) { openDraftModal(); return; }
-    if (p.wallHp <= 0 || r.wallHp <= 0) finishBattle(r.wallHp <= 0 && p.wallHp > 0);
+    if (battle.mode === 'main') {
+      if (p.wallHp <= 0 || r.wallHp <= 0) finishBattle(r.wallHp <= 0 && p.wallHp > 0);
+    } else {
+      if (p.wallHp <= 0) finishBattle(false);
+    }
   }
 
   // ===== 12. 繪製戰場與華麗高對比特效 =====
@@ -1713,13 +2049,14 @@
       }
     }
 
-    // 城牆血條與武將立繪 (帶射擊後座力彈動)
-    drawHpBar(14, 42, W - 28, 12, battle.rival.wallHp / battle.rival.wallMaxHp, '#e0533c', `對手城牆 ${Math.ceil(battle.rival.wallHp)}`);
-    drawHpBar(14, H - 24, W - 28, 12, battle.player.wallHp / battle.player.wallMaxHp, '#37b24d', `我方城牆 ${Math.ceil(battle.player.wallHp)}`);
-
-    if (IMAGES.hero_rival?.complete) {
-      ctx.drawImage(IMAGES.hero_rival, W * 0.5 - 26, 56 + battle.rival.recoil, 52, 52);
+    // 城牆血條與武將立繪 (主線顯示雙方; 挑戰模式隱藏頂端對手)
+    if (battle.mode === 'main') {
+      drawHpBar(14, 58, W - 28, 12, battle.rival.wallHp / battle.rival.wallMaxHp, '#e0533c', `對手城牆 ${Math.ceil(battle.rival.wallHp)}`);
+      if (IMAGES.hero_rival?.complete) {
+        ctx.drawImage(IMAGES.hero_rival, W * 0.5 - 26, 72 + battle.rival.recoil, 52, 52);
+      }
     }
+    drawHpBar(14, H - 24, W - 28, 12, battle.player.wallHp / battle.player.wallMaxHp, '#37b24d', `我方城牆 ${Math.ceil(battle.player.wallHp)}`);
     if (battle.player.buffs.thunderHaste > 0) {
       ctx.save(); ctx.translate(W * 0.5, H - 64); ctx.rotate(battle.time * 4.5);
       ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 3; ctx.setLineDash([10, 6]);
@@ -2184,28 +2521,45 @@
       playTone(784, 'triangle', 0.25, 0.12);
     } else playTone(196, 'sawtooth', 0.3, 0.1);
 
-    const baseGold = playerWon ? (battle.stage.dropGold + starsEarned * 25) : 30;
-    const scrollGain = playerWon ? battle.stage.dropScroll : 1;
-    save.gold += baseGold; save.scrolls += scrollGain; persist();
+    let baseGold = 30, scrollGain = 1, stoneGain = 0, titleHtml = '', subHtml = '';
+    if (battle.mode === 'endless') {
+      if (battle.wave > save.endlessBest) save.endlessBest = battle.wave;
+      baseGold = 60 + battle.wave * 35;
+      stoneGain = 2 + battle.wave * 2;
+      scrollGain = Math.floor(battle.wave / 3);
+      titleHtml = `🌀 無盡幻境結算 · 堅守至第 ${battle.wave} 波!`;
+      subHtml = `歷史最高: 第 ${save.endlessBest} 波<br>獲得: +${baseGold}🪙 | +${stoneGain}🪨 | +${scrollGain}📜`;
+    } else if (battle.mode === 'boss') {
+      if (battle.bossTotalDmg > save.bossBestDmg) save.bossBestDmg = battle.bossTotalDmg;
+      baseGold = 100 + Math.floor(battle.bossTotalDmg / 40);
+      stoneGain = 4 + Math.floor(battle.bossTotalDmg / 1500);
+      scrollGain = 2;
+      const dropGear = createRandomGear(battle.bossTotalDmg > 8000 ? 2 : 1);
+      save.bag.push(dropGear);
+      titleHtml = `👹 討伐結算 · 總傷害 ${battle.bossTotalDmg}`;
+      subHtml = `獲得: +${baseGold}🪙 | +${stoneGain}🪨 | 隨機裝備 [${RARITY_META[dropGear.rarity].name}${GEAR_SLOTS.find(g=>g.key===dropGear.slot).name}]`;
+    } else {
+      baseGold = playerWon ? (battle.stage.dropGold + starsEarned * 25) : 30;
+      scrollGain = playerWon ? battle.stage.dropScroll : 1;
+      stoneGain = playerWon ? (1 + battle.stage.id) : 0;
+      titleHtml = playerWon ? '🏆 攻破敵陣 · 獲勝!' : '💥 城牆失守 · 敗北';
+      subHtml = `城牆剩餘: ${Math.ceil(p.wallHp)} / ${p.wallMaxHp} (${Math.round(hpRatio * 100)}%)<br>獲得: +${baseGold}🪙 | +${scrollGain}📜 | +${stoneGain}🪨`;
+    }
+    save.gold += baseGold; save.scrolls += scrollGain; save.stones += stoneGain; persist();
 
     const panel = document.getElementById('modalPanel');
     panel.innerHTML = `
-      <div style="text-align:center; font-size:20px; font-weight:900; color:${playerWon ? '#1e6f3d' : '#b8291e'};">
-        ${playerWon ? '🏆 攻破敵陣 · 獲勝!' : '💥 城牆失守 · 敗北'}
-      </div>
-      <div style="text-align:center; font-size:24px; margin:6px 0;">${playerWon ? '★'.repeat(starsEarned) + '☆'.repeat(3 - starsEarned) : '☆☆☆'}</div>
-      <div style="font-size:13px; text-align:center; line-height:1.6;">
-        城牆剩餘: ${Math.ceil(p.wallHp)} / ${p.wallMaxHp} (${Math.round(hpRatio * 100)}%)<br>
-        獲得金幣: +${baseGold} 🪙 | 元素卷軸: +${scrollGain} 📜
-      </div>
-      <button class="btn-action btn-reward" id="btnDoubleGold">🎁 激勵雙倍領取 (+${baseGold}🪙 +${scrollGain}📜)</button>
+      <div style="text-align:center; font-size:19px; font-weight:900; color:${playerWon || battle.mode !== 'main' ? '#1e6f3d' : '#b8291e'};">${titleHtml}</div>
+      ${battle.mode === 'main' ? `<div style="text-align:center; font-size:24px; margin:6px 0;">${playerWon ? '★'.repeat(starsEarned) + '☆'.repeat(3 - starsEarned) : '☆☆☆'}</div>` : ''}
+      <div style="font-size:13px; text-align:center; line-height:1.6; margin-top:6px;">${subHtml}</div>
+      <button class="btn-action btn-reward" id="btnDoubleGold">🎁 激勵雙倍領取 (+${baseGold}🪙 +${stoneGain}🪨)</button>
       <button class="btn-action btn-primary" id="btnBackHome">返回主畫面</button>
     `;
     panel.querySelector('#btnDoubleGold').onclick = (ev) => {
       ev.target.disabled = true;
       triggerRewardedAd('結算雙倍獎勵', () => {
-        save.gold += baseGold; save.scrolls += scrollGain; persist();
-        ev.target.textContent = `✅ 已額外領取 +${baseGold}🪙 +${scrollGain}📜`;
+        save.gold += baseGold; save.scrolls += scrollGain; save.stones += stoneGain; persist();
+        ev.target.textContent = `✅ 已額外領取 +${baseGold}🪙 +${stoneGain}🪨`;
       });
     };
     panel.querySelector('#btnBackHome').onclick = () => { closeModal(); exitToHome(); };
@@ -2215,13 +2569,276 @@
   function showModal() { document.getElementById('modalBackdrop').classList.add('show'); }
   function closeModal() { document.getElementById('modalBackdrop').classList.remove('show'); }
 
+  function createRandomGear(minRarity = 1, maxRarity = 3) {
+    const meta = GEAR_SLOTS[Math.floor(Math.random() * GEAR_SLOTS.length)];
+    let r = minRarity;
+    const roll = Math.random();
+    if (maxRarity >= 4 && roll < 0.06) r = 4;
+    else if (maxRarity >= 3 && roll < 0.24) r = 3;
+    else if (maxRarity >= 2 && roll < 0.58) r = 2;
+    r = Math.max(minRarity, Math.min(maxRarity, r));
+    return { id: 'g_' + Date.now() + '_' + Math.floor(Math.random() * 9999), slot: meta.key, rarity: r };
+  }
+
+  let activeShopTab = 'chest';
+  function renderShop() {
+    const wrap = document.getElementById('shopContent');
+    if (activeShopTab === 'chest') {
+      wrap.innerHTML = `
+        <div class="section-card">
+          <div style="font-size:15px; font-weight:900; color:#1971c2;">📦 普通寶箱 (再 ${7 - save.pityNormal} 抽必出藍裝)</div>
+          <div style="font-size:11px; color:#5a4630; margin:4px 0 8px;">可開出普通/優秀裝備, 全部使用金幣抽取</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
+            <button class="btn-action btn-reward" style="margin:0; font-size:11px;" id="btnNormalFree">🎁 免費1抽</button>
+            <button class="btn-action" style="margin:0; font-size:11px;" id="btnNormal1">買1個<br>80🪙</button>
+            <button class="btn-action btn-primary" style="margin:0; font-size:11px;" id="btnNormal10">買10個<br>750🪙</button>
+          </div>
+        </div>
+        <div class="section-card" style="border-color:#9c36b5;">
+          <div style="font-size:15px; font-weight:900; color:#9c36b5;">💎 高級寶箱 (再 ${9 - save.pityHigh} 抽必出紫裝)</div>
+          <div style="font-size:11px; color:#5a4630; margin:4px 0 8px;">高機率開出優秀/傑出/傳說神裝</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
+            <button class="btn-action btn-reward" style="margin:0; font-size:11px;" id="btnHighFree">🎁 激勵1抽</button>
+            <button class="btn-action" style="margin:0; font-size:11px;" id="btnHigh1">買1個<br>280🪙</button>
+            <button class="btn-action btn-primary" style="margin:0; font-size:11px;" id="btnHigh10">買10個<br>2600🪙</button>
+          </div>
+        </div>
+      `;
+      const pull = (isHigh, count, cost) => {
+        if (cost > 0 && save.gold < cost) { showToast(`金幣不足! 需要 ${cost}🪙`); return; }
+        save.gold -= cost;
+        const pulled = [];
+        for (let i = 0; i < count; i++) {
+          if (isHigh) {
+            save.pityHigh++;
+            const guaranteed = save.pityHigh >= 9;
+            if (guaranteed) save.pityHigh = 0;
+            const g = createRandomGear(guaranteed ? 3 : 2, 4);
+            save.bag.push(g); pulled.push(g);
+          } else {
+            save.pityNormal++;
+            const guaranteed = save.pityNormal >= 7;
+            if (guaranteed) save.pityNormal = 0;
+            const g = createRandomGear(guaranteed ? 2 : 1, 3);
+            save.bag.push(g); pulled.push(g);
+          }
+        }
+        persist(); renderHome(); renderShop(); renderGearView();
+        const best = pulled.sort((a,b) => b.rarity - a.rarity)[0];
+        const m = GEAR_SLOTS.find(x => x.key === best.slot);
+        showToast(`🎉 抽中 ${count} 件裝備! 最高: [${RARITY_META[best.rarity].name}${m.name}]`);
+      };
+      wrap.querySelector('#btnNormalFree').onclick = () => triggerRewardedAd('普通寶箱免費1抽', () => pull(false, 1, 0));
+      wrap.querySelector('#btnNormal1').onclick = () => pull(false, 1, 80);
+      wrap.querySelector('#btnNormal10').onclick = () => pull(false, 10, 750);
+      wrap.querySelector('#btnHighFree').onclick = () => triggerRewardedAd('高級寶箱免費1抽', () => pull(true, 1, 0));
+      wrap.querySelector('#btnHigh1').onclick = () => pull(true, 1, 280);
+      wrap.querySelector('#btnHigh10').onclick = () => pull(true, 10, 2600);
+    } else if (activeShopTab === 'daily') {
+      wrap.innerHTML = `
+        <div class="section-card">
+          <div style="font-weight:900; font-size:13px; margin-bottom:8px;">📅 每日金幣特惠</div>
+          <div class="spell-row"><span>📜 元素卷軸 x3 (特價)</span><button class="btn-action btn-primary" style="width:auto;margin:0;padding:5px 10px;font-size:11px;" id="buyDailyScroll">120🪙</button></div>
+          <div class="spell-row"><span>🪨 五行陣石 x5 (特價)</span><button class="btn-action btn-primary" style="width:auto;margin:0;padding:5px 10px;font-size:11px;" id="buyDailyStone">150🪙</button></div>
+          <div class="spell-row"><span>💙 隨機優秀藍裝 x1</span><button class="btn-action btn-primary" style="width:auto;margin:0;padding:5px 10px;font-size:11px;" id="buyDailyGear">240🪙</button></div>
+        </div>
+      `;
+      wrap.querySelector('#buyDailyScroll').onclick = () => { if (save.gold >= 120) { save.gold -= 120; save.scrolls += 3; persist(); renderHome(); showToast('購買成功: +3📜'); } else showToast('金幣不足!'); };
+      wrap.querySelector('#buyDailyStone').onclick = () => { if (save.gold >= 150) { save.gold -= 150; save.stones += 5; persist(); renderHome(); showToast('購買成功: +5🪨'); } else showToast('金幣不足!'); };
+      wrap.querySelector('#buyDailyGear').onclick = () => { if (save.gold >= 240) { save.gold -= 240; save.bag.push(createRandomGear(2, 2)); persist(); renderHome(); renderGearView(); showToast('購買成功: 隨機藍裝已入袋!'); } else showToast('金幣不足!'); };
+    } else {
+      wrap.innerHTML = `
+        <div class="section-card">
+          <div style="font-weight:900; font-size:13px; margin-bottom:8px;">📦 常駐資源商店</div>
+          <div class="spell-row"><span>📜 元素卷軸 x1</span><button class="btn-action" style="width:auto;margin:0;padding:5px 10px;font-size:11px;" id="buyResScroll">50🪙</button></div>
+          <div class="spell-row"><span>🪨 五行陣石 x2</span><button class="btn-action" style="width:auto;margin:0;padding:5px 10px;font-size:11px;" id="buyResStone">80🪙</button></div>
+          <div class="spell-row"><span>🍵 靈茶體力 +10</span><button class="btn-action" style="width:auto;margin:0;padding:5px 10px;font-size:11px;" id="buyResTea">60🪙</button></div>
+        </div>
+      `;
+      wrap.querySelector('#buyResScroll').onclick = () => { if (save.gold >= 50) { save.gold -= 50; save.scrolls += 1; persist(); renderHome(); showToast('+1📜'); } else showToast('金幣不足!'); };
+      wrap.querySelector('#buyResStone').onclick = () => { if (save.gold >= 80) { save.gold -= 80; save.stones += 2; persist(); renderHome(); showToast('+2🪨'); } else showToast('金幣不足!'); };
+      wrap.querySelector('#buyResTea').onclick = () => { if (save.gold >= 60) { save.gold -= 60; save.stamina = Math.min(save.maxStamina, save.stamina + 10); persist(); renderHome(); showToast('+10🍵'); } else showToast('金幣不足!'); };
+    }
+  }
+
+  function renderGearView() {
+    const st = calcPlayerStats();
+    document.getElementById('gearTotalAtk').textContent = st.atk;
+    document.getElementById('gearTotalWall').textContent = st.wall;
+    document.getElementById('gearTotalCrit').textContent = st.critPct + '%';
+
+    const leftCol = document.getElementById('gearColLeft');
+    const rightCol = document.getElementById('gearColRight');
+    leftCol.innerHTML = ''; rightCol.innerHTML = '';
+
+    GEAR_SLOTS.forEach((meta, idx) => {
+      const eq = save.equipped[meta.key];
+      const slv = save.slotLvs[meta.key] || 1;
+      const div = document.createElement('div');
+      div.className = 'gear-slot' + (eq ? ` rar-${eq.rarity}` : '');
+      div.innerHTML = `
+        <span class="g-lv">Lv.${slv}</span>
+        <span class="g-ico">${meta.icon}</span>
+        <span>${eq ? RARITY_META[eq.rarity].name : '未裝備'}</span>
+      `;
+      div.onclick = () => {
+        const cost = 70 + (slv - 1) * 55;
+        const panel = document.getElementById('modalPanel');
+        panel.innerHTML = `
+          <div style="text-align:center; font-size:17px; font-weight:900;">${meta.icon} ${meta.name}欄位 (Lv.${slv})</div>
+          <div style="text-align:center; font-size:12px; color:#5a4630; margin:6px 0;">
+            目前穿戴: ${eq ? RARITY_META[eq.rarity].name + meta.name : '無'}<br>
+            強化綁定於欄位, 替換裝備自動繼承等級 (${meta.desc})
+          </div>
+          <button class="btn-action btn-primary" id="btnUpSlot">🔨 強化欄位至 Lv.${slv + 1} (${cost}🪙)</button>
+          <button class="btn-action" id="btnCloseGear">關閉</button>
+        `;
+        panel.querySelector('#btnUpSlot').onclick = () => {
+          if (save.gold >= cost) {
+            save.gold -= cost; save.slotLvs[meta.key] = slv + 1; persist();
+            renderHome(); renderGearView(); closeModal();
+            showToast(`🔨 ${meta.name}欄位強化至 Lv.${slv + 1}!`);
+          } else showToast(`金幣不足! 需要 ${cost}🪙`);
+        };
+        panel.querySelector('#btnCloseGear').onclick = closeModal;
+        showModal();
+      };
+      if (idx < 3) leftCol.appendChild(div); else rightCol.appendChild(div);
+    });
+
+    const bagGrid = document.getElementById('gearBagGrid');
+    document.getElementById('bagCount').textContent = save.bag.length;
+    bagGrid.innerHTML = '';
+    save.bag.sort((a, b) => b.rarity - a.rarity).forEach((item, idx) => {
+      const meta = GEAR_SLOTS.find(g => g.key === item.slot);
+      const div = document.createElement('div');
+      div.className = `bag-item rar-${item.rarity}`;
+      div.innerHTML = `<span class="b-ico">${meta.icon}</span><span>${RARITY_META[item.rarity].name}</span>`;
+      div.onclick = () => {
+        const prev = save.equipped[item.slot];
+        save.equipped[item.slot] = item;
+        save.bag.splice(idx, 1);
+        if (prev) save.bag.push(prev);
+        persist(); renderHome(); renderGearView();
+        showToast(`✅ 已穿戴 [${RARITY_META[item.rarity].name}${meta.name}]`);
+      };
+      bagGrid.appendChild(div);
+    });
+  }
+
+  document.getElementById('btnAutoMerge').onclick = () => {
+    let merged = 0;
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const meta of GEAR_SLOTS) {
+        for (let r = 1; r <= 3; r++) {
+          const matches = save.bag.filter(g => g.slot === meta.key && g.rarity === r);
+          if (matches.length >= 3) {
+            for (let k = 0; k < 3; k++) {
+              const i = save.bag.indexOf(matches[k]);
+              if (i >= 0) save.bag.splice(i, 1);
+            }
+            save.bag.push({ id: 'g_m_' + Date.now() + '_' + merged, slot: meta.key, rarity: r + 1 });
+            merged++; changed = true;
+          }
+        }
+      }
+    }
+    if (merged > 0) { persist(); renderHome(); renderGearView(); showToast(`✨ 成功合成升階 ${merged} 件高階裝備!`); }
+    else showToast('背包內目前沒有 3 件同部位同品質可合成的裝備');
+  };
+
+  function openStoneArrayModal() {
+    const panel = document.getElementById('modalPanel');
+    const rows = STONE_NODES.map(n => {
+      const lv = save.stoneArray[n.key] || 0;
+      const cost = 3 + lv * 2;
+      return `
+        <div class="spell-row">
+          <div><b>${n.icon} ${n.name} Lv.${lv}</b><br><span style="font-size:10px;color:#5a4630;">${n.desc}</span></div>
+          <button class="btn-action btn-primary" style="width:auto;margin:0;padding:5px 8px;font-size:11px;" data-sa="${n.key}">啟陣<br>${cost}🪨</button>
+        </div>
+      `;
+    }).join('');
+    panel.innerHTML = `
+      <div style="text-align:center; font-size:17px; font-weight:900; margin-bottom:8px;">🪨 五行石陣 (現有 ${save.stones}🪨)</div>
+      ${rows}
+      <button class="btn-action" id="btnCloseSA">關閉</button>
+    `;
+    panel.querySelectorAll('[data-sa]').forEach(btn => {
+      btn.onclick = () => {
+        const k = btn.dataset.sa;
+        const lv = save.stoneArray[k] || 0;
+        const cost = 3 + lv * 2;
+        if (save.stones >= cost) {
+          save.stones -= cost; save.stoneArray[k] = lv + 1; persist(); renderHome(); openStoneArrayModal();
+          showToast(`🪨 ${STONE_NODES.find(x=>x.key===k).name} 升至 Lv.${lv + 1}!`);
+        } else showToast(`陣石不足! 需要 ${cost}🪨 (可從無盡幻境或商城取得)`);
+      };
+    });
+    panel.querySelector('#btnCloseSA').onclick = closeModal;
+    showModal();
+  }
+
+  function openSpellModal() {
+    const panel = document.getElementById('modalPanel');
+    const filterHtml = Object.entries(ELEM_INFO).map(([k, v]) =>
+      `<div class="elem-pill ${activeSpellFilter === k ? 'active' : ''}" data-elem="${k}">${v.icon}${v.name}</div>`
+    ).join('');
+    const listHtml = Object.values(SPELL_DB).filter(s => s.elem === activeSpellFilter).map(s => {
+      const unlocked = save.unlockedSpells.includes(s.id);
+      return `
+        <div class="spell-row">
+          <div><b>${s.icon} ${s.tier}階·${s.name}</b><br><span style="font-size:10px;color:#5a4630;">${s.evos[0]} -> ${s.evos[3]}</span></div>
+          ${unlocked
+            ? `<span style="color:#2b8a3e;font-weight:900;font-size:11px;">已習得</span>`
+            : `<button class="btn-action btn-primary" style="width:auto;margin:0;padding:4px 7px;font-size:10.5px;" data-learn="${s.id}">學習<br>${s.costGold}🪙 ${s.costScroll}📜</button>`
+          }
+        </div>
+      `;
+    }).join('');
+    panel.innerHTML = `<div style="text-align:center;font-size:17px;font-weight:900;margin-bottom:8px;">🔥 五系法術研習</div><div class="elem-filter-row">${filterHtml}</div>${listHtml}<button class="btn-action" id="btnCloseSp">關閉</button>`;
+    panel.querySelectorAll('[data-elem]').forEach(el => { el.onclick = () => { activeSpellFilter = el.dataset.elem; openSpellModal(); }; });
+    panel.querySelectorAll('[data-learn]').forEach(btn => {
+      btn.onclick = () => {
+        const sp = SPELL_DB[btn.dataset.learn];
+        if (save.gold >= sp.costGold && save.scrolls >= sp.costScroll) {
+          save.gold -= sp.costGold; save.scrolls -= sp.costScroll;
+          save.unlockedSpells.push(sp.id); persist(); renderHome(); openSpellModal();
+          showToast(`📚 成功習得 ${sp.tier}階法術[${sp.name}]!`);
+        } else showToast(`材料不足! 需要 ${sp.costGold}🪙 與 ${sp.costScroll}📜`);
+      };
+    });
+    panel.querySelector('#btnCloseSp').onclick = closeModal;
+    showModal();
+  }
+
+  function openForgeModal() {
+    const cWall = 80 + (save.wallLv - 1) * 65, cAtk = 80 + (save.atkLv - 1) * 65;
+    const panel = document.getElementById('modalPanel');
+    panel.innerHTML = `
+      <div style="text-align:center;font-size:17px;font-weight:900;margin-bottom:8px;">🔨 城防工坊</div>
+      <div class="spell-row"><span>城牆耐久 Lv.${save.wallLv}</span><button class="btn-action btn-primary" style="width:auto;margin:0;padding:5px 10px;font-size:11px;" id="upWall">升級 (${cWall}🪙)</button></div>
+      <div class="spell-row"><span>武將攻擊 Lv.${save.atkLv}</span><button class="btn-action btn-primary" style="width:auto;margin:0;padding:5px 10px;font-size:11px;" id="upAtk">升級 (${cAtk}🪙)</button></div>
+      <button class="btn-action" id="btnCloseFg">關閉</button>
+    `;
+    panel.querySelector('#upWall').onclick = () => { if (save.gold >= cWall) { save.gold -= cWall; save.wallLv++; persist(); renderHome(); openForgeModal(); } else showToast('金幣不足!'); };
+    panel.querySelector('#upAtk').onclick = () => { if (save.gold >= cAtk) { save.gold -= cAtk; save.atkLv++; persist(); renderHome(); openForgeModal(); } else showToast('金幣不足!'); };
+    panel.querySelector('#btnCloseFg').onclick = closeModal;
+    showModal();
+  }
+
   function renderHome() {
     syncStamina();
+    const pStats = calcPlayerStats();
     const st = STAGES[selectedStageIdx], earned = save.stars[st.id] || 0;
     const prevUnlocked = st.id === 1 || (save.stars[st.id - 1] || 0) >= 1;
     document.getElementById('homeStars').textContent = totalStars();
+    document.getElementById('homePower').textContent = pStats.power;
     document.getElementById('homeGold').textContent = save.gold;
     document.getElementById('homeScrolls').textContent = save.scrolls;
+    document.getElementById('homeStones').textContent = save.stones;
     document.getElementById('homeStamina').textContent = `${save.stamina}/${save.maxStamina}`;
     document.getElementById('homeStageTitle').textContent = st.name;
     document.getElementById('homeStageInfo').textContent = `對手: ${st.rival} | 掉落: 🪙${st.dropGold} 📜x${st.dropScroll}`;
@@ -2235,51 +2852,30 @@
     startBtn.disabled = !prevUnlocked;
     startBtn.textContent = prevUnlocked ? '開始對決 (🍵-5)' : '🔒 前置關卡未通關';
     document.getElementById('btnSweepStage').style.display = earned >= 1 ? 'block' : 'none';
+
+    document.getElementById('endlessBestWave').textContent = save.endlessBest;
+    document.getElementById('endlessTriesTxt').textContent = `${save.endlessTries}/5`;
+    document.getElementById('bossBestDmgTxt').textContent = save.bossBestDmg;
+    document.getElementById('bossTriesTxt').textContent = `${save.bossTries}/2`;
   }
 
-  function renderSpellShop() {
-    const subPanel = document.getElementById('homeSubPanel');
-    subPanel.style.display = 'block';
-    const filterHtml = Object.entries(ELEM_INFO).map(([k, v]) =>
-      `<div class="elem-pill ${activeSpellFilter === k ? 'active' : ''}" data-elem="${k}">${v.icon}${v.name}</div>`
-    ).join('');
-    const listHtml = Object.values(SPELL_DB).filter(s => s.elem === activeSpellFilter).map(s => {
-      const unlocked = save.unlockedSpells.includes(s.id);
-      return `
-        <div class="spell-row">
-          <div>
-            <b>${s.icon} ${s.tier}階·${s.name}</b><br>
-            <span style="font-size:10px; color:#5a4630;">${s.evos[0]} -> ${s.evos[3]}</span>
-          </div>
-          ${unlocked
-            ? `<span style="color:#2b8a3e; font-weight:900; font-size:11px;">已習得</span>`
-            : `<button class="tab-btn" style="padding:4px 7px; font-size:10.5px; white-space:nowrap;" data-learn="${s.id}">學習<br>${s.costGold}🪙 ${s.costScroll}📜</button>`
-          }
-        </div>
-      `;
-    }).join('');
-    subPanel.innerHTML = `<div class="elem-filter-row">${filterHtml}</div>${listHtml}`;
-    subPanel.querySelectorAll('[data-elem]').forEach(el => { el.onclick = () => { activeSpellFilter = el.dataset.elem; renderSpellShop(); }; });
-    subPanel.querySelectorAll('[data-learn]').forEach(btn => {
-      btn.onclick = () => {
-        const sp = SPELL_DB[btn.dataset.learn];
-        if (save.gold >= sp.costGold && save.scrolls >= sp.costScroll) {
-          save.gold -= sp.costGold; save.scrolls -= sp.costScroll;
-          save.unlockedSpells.push(sp.id); persist(); renderHome(); renderSpellShop();
-          showToast(`📚 成功習得 ${sp.tier}階法術[${sp.name}]!`);
-        } else showToast(`材料不足! 需要 ${sp.costGold}🪙 與 ${sp.costScroll}📜`);
-      };
-    });
-  }
-
-  function startBattle() {
+  function launchBattle(mode = 'main') {
     ensureAudio(); syncStamina();
     const st = STAGES[selectedStageIdx];
-    if (save.stamina < 5) {
-      triggerRewardedAd('補充靈茶 +15', () => { save.stamina = Math.min(save.maxStamina, save.stamina + 15); persist(); renderHome(); });
-      return;
+    if (mode === 'main') {
+      if (save.stamina < 5) {
+        triggerRewardedAd('補充靈茶 +15', () => { save.stamina = Math.min(save.maxStamina, save.stamina + 15); persist(); renderHome(); });
+        return;
+      }
+      save.stamina -= 5; persist(); renderHome();
+    } else if (mode === 'endless') {
+      if (save.endlessTries <= 0) { showToast('今日次數已用完, 可點擊「補次數」!'); return; }
+      save.endlessTries--; persist(); renderHome();
+    } else if (mode === 'boss') {
+      if (save.bossTries <= 0) { showToast('今日次數已用完, 可點擊「補次數」!'); return; }
+      save.bossTries--; persist(); renderHome();
     }
-    save.stamina -= 5; persist(); renderHome();
+
     document.getElementById('homeScreen').style.display = 'none';
     document.getElementById('battleHud').style.display = 'flex';
     document.getElementById('skillSlots').style.display = 'flex';
@@ -2287,17 +2883,22 @@
     document.getElementById('skillBannerLayer').innerHTML = '';
     hideMapScroll();
 
-    battle = createBattleState(st);
+    battle = createBattleState(st, mode);
     renderSkillSlots();
 
-    const panel = document.getElementById('modalPanel');
-    panel.innerHTML = `
-      <div style="text-align:center; font-size:17px; font-weight:900;">📜 怪物情報 · ${st.name}</div>
-      <div class="cards-grid">${st.mobs.map(k => `<div class="draft-card" style="cursor:default;"><img src="${MOB_INTEL[k].img}" class="intel-sprite"/><div class="draft-title">${MOB_INTEL[k].name}</div><div class="draft-desc">${MOB_INTEL[k].desc}</div></div>`).join('')}</div>
-      <button class="btn-action btn-primary" id="btnGoDraft">⚔️ 開始選擇首發技能</button>
-    `;
-    panel.querySelector('#btnGoDraft').onclick = () => { closeModal(); battle.pendingDrafts = 1; openDraftModal(); };
-    showModal();
+    if (mode === 'main') {
+      const panel = document.getElementById('modalPanel');
+      panel.innerHTML = `
+        <div style="text-align:center; font-size:17px; font-weight:900;">📜 怪物情報 · ${st.name}</div>
+        <div class="cards-grid">${st.mobs.map(k => `<div class="draft-card" style="cursor:default;"><img src="${MOB_INTEL[k].img}" class="intel-sprite"/><div class="draft-title">${MOB_INTEL[k].name}</div><div class="draft-desc">${MOB_INTEL[k].desc}</div></div>`).join('')}</div>
+        <button class="btn-action btn-primary" id="btnGoDraft">⚔️ 開始選擇首發技能</button>
+      `;
+      panel.querySelector('#btnGoDraft').onclick = () => { closeModal(); battle.pendingDrafts = 1; openDraftModal(); };
+      showModal();
+    } else {
+      battle.pendingDrafts = 1;
+      openDraftModal();
+    }
   }
 
   function sweepSelectedStage() {
@@ -2328,15 +2929,86 @@
     renderHome();
   }
 
+  // 防誤觸離開確認彈窗
+  function openExitConfirmModal() {
+    if (!battle || battle.ended) { exitToHome(); return; }
+    battle.paused = true;
+    const msg = battle.mode === 'main'
+      ? '確定要離開本關嗎? 若現在離開將直接判定失敗, 已消耗的靈茶體力不會退還.'
+      : '確定要提前結束挑戰嗎? 離開將直接依目前波次結算, 今日挑戰次數不會退還.';
+    const panel = document.getElementById('modalPanel');
+    panel.innerHTML = `
+      <div style="text-align:center; font-size:18px; font-weight:900; color:#b8291e;">⚠️ 確認離開戰場</div>
+      <div style="font-size:13px; text-align:center; line-height:1.6; margin:12px 0; color:#2b2116;">${msg}</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <button class="btn-action btn-primary" id="btnResumeFight">繼續戰鬥</button>
+        <button class="btn-action btn-danger" id="btnConfirmLeave">確認離開</button>
+      </div>
+    `;
+    panel.querySelector('#btnResumeFight').onclick = () => { closeModal(); battle.paused = false; };
+    panel.querySelector('#btnConfirmLeave').onclick = () => {
+      closeModal();
+      if (battle.mode === 'main') exitToHome();
+      else finishBattle(false);
+    };
+    showModal();
+  }
+
+  // 底部 5 分頁切換
+  document.querySelectorAll('[data-nav]').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('[data-nav]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.querySelectorAll('.home-view').forEach(v => v.classList.remove('active'));
+      const targetId = btn.dataset.nav;
+      document.getElementById(targetId).classList.add('active');
+      if (targetId === 'viewShop') renderShop();
+      if (targetId === 'viewGear') renderGearView();
+    };
+  });
+  document.querySelectorAll('[data-shoptab]').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('[data-shoptab]').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      activeShopTab = tab.dataset.shoptab;
+      renderShop();
+    };
+  });
+
+  document.getElementById('nodeStoneArray').onclick = openStoneArrayModal;
+  document.getElementById('nodeSpells').onclick = openSpellModal;
+  document.getElementById('nodeForge').onclick = openForgeModal;
+  document.getElementById('nodeCodex').onclick = () => {
+    const panel = document.getElementById('modalPanel');
+    panel.innerHTML = `
+      <div style="text-align:center;font-size:17px;font-weight:900;margin-bottom:8px;">📖 妖魔與五系圖鑑</div>
+      <div style="font-size:12px;line-height:1.6;">
+        • <b>雷系:</b> 高頻爆發與麻痺, 3階雷球術可在半場四邊反彈電擊.<br>
+        • <b>冰系:</b> 群體緩速與凍結, 4階暴風雪附帶已損血量真傷.<br>
+        • <b>火系:</b> 範圍爆破與持續灼燒, 4階隕石天降分裂追蹤火球.<br>
+        • <b>毒系:</b> 百分比扣血與減攻, 適合對抗高血量首領.<br>
+        • <b>普攻:</b> 穩定彈幕基石, 4階萬劍歸宗觸發全場劍雨.
+      </div>
+      <button class="btn-action btn-primary" id="btnCloseCx">關閉</button>
+    `;
+    panel.querySelector('#btnCloseCx').onclick = closeModal;
+    showModal();
+  };
+
+  document.getElementById('btnStartEndless').onclick = () => launchBattle('endless');
+  document.getElementById('btnRefillEndless').onclick = () => triggerRewardedAd('補充無盡幻境次數 +2', () => { save.endlessTries = Math.min(5, save.endlessTries + 2); persist(); renderHome(); });
+  document.getElementById('btnStartBoss').onclick = () => launchBattle('boss');
+  document.getElementById('btnRefillBoss').onclick = () => triggerRewardedAd('補充上古兇獸次數 +1', () => { save.bossTries = Math.min(2, save.bossTries + 1); persist(); renderHome(); });
+
   document.getElementById('prevStage').onclick = () => { selectedStageIdx = (selectedStageIdx - 1 + STAGES.length) % STAGES.length; renderHome(); };
   document.getElementById('nextStage').onclick = () => { selectedStageIdx = (selectedStageIdx + 1) % STAGES.length; renderHome(); };
-  document.getElementById('btnStartBattle').onclick = startBattle;
+  document.getElementById('btnStartBattle').onclick = () => launchBattle('main');
   document.getElementById('btnSweepStage').onclick = sweepSelectedStage;
   document.getElementById('btnRefillStamina').onclick = () => { ensureAudio(); triggerRewardedAd('激勵補茶 +15', () => { save.stamina = Math.min(save.maxStamina, save.stamina + 15); persist(); renderHome(); }); };
   document.getElementById('btnSpeed').onclick = () => { if (!battle) return; battle.speed = battle.speed === 1.0 ? 1.5 : (battle.speed === 1.5 ? 0.7 : 1.0); document.getElementById('btnSpeed').textContent = battle.speed.toFixed(1) + 'x'; };
   document.getElementById('btnPause').onclick = () => { if (!battle || battle.ended) return; battle.paused = !battle.paused; document.getElementById('btnPause').textContent = battle.paused ? '▶' : '⏸'; };
   document.getElementById('btnSound').onclick = () => { soundOn = !soundOn; document.getElementById('btnSound').textContent = soundOn ? '🔊' : '🔇'; };
-  document.getElementById('btnExit').onclick = exitToHome;
+  document.getElementById('btnExit').onclick = openExitConfirmModal;
   document.getElementById('btnKnockback').onclick = () => {
     if (!battle || battle.knockbacksLeft <= 0) return;
     ensureAudio();
@@ -2347,7 +3019,8 @@
       triggerShake(4.5, 0.22);
       addRing(W * 0.5, H - 80, 230, '#4dabf7', 0.38, 'ring', 4.5);
       showSkillBanner('💨 緊急震退!', '#74c0fc');
-      battle.enemies.forEach(e => { if (e.side === 'player') { e.y = Math.max(splitY + 20, e.y - 145); e.attacking = false; e.freeze = Math.max(e.freeze, 1.8); } });
+      const minY = battle.mode === 'main' ? (splitY + 20) : 30;
+      battle.enemies.forEach(e => { if (e.side === 'player') { e.y = Math.max(minY, e.y - 145); e.attacking = false; e.freeze = Math.max(e.freeze, 1.8); } });
     });
   };
   document.getElementById('btnOverview').onclick = () => {
@@ -2359,20 +3032,6 @@
     showModal();
   };
 
-  const subPanel = document.getElementById('homeSubPanel');
-  document.getElementById('tabForge').onclick = () => {
-    const cWall = 80 + (save.wallLv - 1) * 65, cAtk = 80 + (save.atkLv - 1) * 65;
-    subPanel.style.display = 'block';
-    subPanel.innerHTML = `
-      <div style="font-weight:900; font-size:13px; margin-bottom:6px;">🛡️ 城防永久修築</div>
-      <div class="spell-row"><span>城牆耐久 Lv.${save.wallLv}</span><button class="tab-btn" style="padding:4px 8px; font-size:11px;" id="upWall">升級 (${cWall}🪙)</button></div>
-      <div class="spell-row"><span>武將攻擊 Lv.${save.atkLv}</span><button class="tab-btn" style="padding:4px 8px; font-size:11px;" id="upAtk">升級 (${cAtk}🪙)</button></div>
-    `;
-    subPanel.querySelector('#upWall').onclick = () => { if (save.gold >= cWall) { save.gold -= cWall; save.wallLv++; persist(); renderHome(); document.getElementById('tabForge').click(); } };
-    subPanel.querySelector('#upAtk').onclick = () => { if (save.gold >= cAtk) { save.gold -= cAtk; save.atkLv++; persist(); renderHome(); document.getElementById('tabForge').click(); } };
-  };
-  document.getElementById('tabBattle').onclick = () => { subPanel.style.display = 'none'; };
-  document.getElementById('tabSpells').onclick = renderSpellShop;
   document.getElementById('btnChest').onclick = () => {
     const req = (save.claimedChests.length + 1) * 3;
     if (totalStars() >= req) { save.claimedChests.push(req); save.gold += 160; save.scrolls += 3; persist(); renderHome(); showToast(`🧰 開啟 ${req} 星寶箱: +160🪙 +3📜`); }
