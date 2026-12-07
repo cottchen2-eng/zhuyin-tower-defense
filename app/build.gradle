@@ -17,8 +17,8 @@ android {
 
     signingConfigs {
         release {
-            def ksPath = System.getenv("KEYSTORE_PATH") ?: "${rootProject.projectDir}/release-keystore.jks"
-            storeFile file(ksPath)
+            def ksPath = System.getenv("KEYSTORE_PATH") ?: "release-keystore.jks"
+            storeFile rootProject.file(ksPath)
             storePassword System.getenv("KEYSTORE_PASSWORD") ?: "zhuyin123456"
             keyAlias System.getenv("KEY_ALIAS") ?: "zhuyin_release_key"
             keyPassword System.getenv("KEY_PASSWORD") ?: "zhuyin123456"
