@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>元素無雙: 五系鏡像防線 v2.3 華麗特效版</title>
+<title>元素無雙: 五系鏡像防線 v2.4</title>
 <style>
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   html, body {
@@ -219,38 +219,77 @@
   }
   .color-dot.selected { transform: scale(1.18); box-shadow: 0 0 0 2px #d9822b; }
 
-  /* 符咒/宣紙印章塗鴉貼圖 + 蓋章震動動畫 */
+  /* 三段式符咒演出 (浮現 -> 飛越 -> 大字逐一封印) 與對手封印點擊消除 */
   #prankLayer { position: absolute; inset: 0; z-index: 25; pointer-events: none; overflow: hidden; }
-  @keyframes stampSlam {
-    0%   { opacity: 0; transform: scale(2.1) rotate(var(--rot)); }
-    55%  { opacity: 1; transform: scale(0.92) rotate(var(--rot)); }
-    75%  { transform: scale(1.04) rotate(var(--rot)); }
-    100% { opacity: 0.96; transform: scale(1) rotate(var(--rot)); }
+  @keyframes glyphEmerge {
+    0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.35); }
+    100% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
   }
-  .talisman-wrap {
+  .float-glyph-wrap {
+    position: absolute; pointer-events: none; width: 118px; height: 82px;
+    transform: translate(-50%, -50%);
+    filter: drop-shadow(0 0 8px #ffd43b) drop-shadow(0 0 16px #e8590c);
+    animation: glyphEmerge 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  .float-glyph-wrap img {
+    display: block; width: 100%; height: 100%; object-fit: contain;
+  }
+  .rival-seal-bg {
     position: absolute; pointer-events: none;
-    background: linear-gradient(160deg, #f7e6b5 0%, #ead08f 100%);
-    border: 3px solid #a62619;
-    outline: 2px dashed rgba(166, 38, 25, 0.55);
+    transform: translate(-50%, -50%);
+    opacity: 0.38;
+    filter: drop-shadow(0 0 10px #c92a2a);
+    transition: opacity 0.4s ease;
+  }
+  .rival-seal-bg img {
+    display: block; width: 100%; height: 100%; object-fit: contain;
+  }
+  .seal-char-grid {
+    position: absolute; pointer-events: none; left: 10px; right: 10px;
+    display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;
+    transform: translateY(-50%);
+  }
+  @keyframes sealCharSlam {
+    0%   { opacity: 0; transform: scale(2.6) rotate(var(--crot)); }
+    55%  { opacity: 1; transform: scale(0.88) rotate(var(--crot)); }
+    78%  { transform: scale(1.06) rotate(var(--crot)); }
+    100% { opacity: 0.96; transform: scale(1) rotate(var(--crot)); }
+  }
+  .seal-char-box {
+    width: 64px; height: 64px;
+    background: radial-gradient(circle, #fff3c4 0%, #e9c97b 100%);
+    border: 3.5px solid #a61e14;
+    outline: 2px solid rgba(255, 212, 59, 0.85);
+    outline-offset: -5px;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    color: #9c1610; font-size: 38px; font-weight: 900;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.35);
+    box-shadow: 0 6px 18px rgba(30, 8, 4, 0.65), 0 0 16px rgba(255, 180, 40, 0.7);
+    animation: sealCharSlam 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  @keyframes curseTapShake {
+    0%   { transform: scale(1) rotate(0deg); }
+    25%  { transform: scale(0.9) rotate(-6deg); }
+    60%  { transform: scale(1.06) rotate(5deg); }
+    100% { transform: scale(1) rotate(0deg); }
+  }
+  .rival-curse-seal {
+    position: absolute; pointer-events: auto; cursor: pointer;
+    width: 118px; min-height: 118px; border-radius: 14px;
+    background: radial-gradient(circle, rgba(44, 16, 22, 0.95) 0%, rgba(18, 12, 16, 0.92) 100%);
+    border: 3px solid #e03131;
+    outline: 2px dashed rgba(255, 168, 168, 0.65);
     outline-offset: -6px;
-    border-radius: 6px; padding: 6px;
-    box-shadow: 0 8px 20px rgba(25, 14, 6, 0.6);
-    animation: stampSlam 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7), 0 0 14px rgba(224, 49, 49, 0.65);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: #ffe3e3; text-align: center; padding: 8px 6px;
+    transition: opacity 0.15s ease;
   }
-  .talisman-seal {
-    position: absolute; right: 5px; bottom: 4px;
-    width: 20px; height: 20px; border: 1.5px solid #b8291e; border-radius: 3px;
-    color: #b8291e; font-size: 11px; font-weight: 900; line-height: 17px; text-align: center;
-    background: rgba(247, 230, 181, 0.75);
-  }
-  .talisman-img {
-    display: block; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply;
-  }
-  .ink-blot {
-    position: absolute; border-radius: 50%; background: radial-gradient(circle, rgba(20,18,16,0.95) 55%, rgba(20,18,16,0.2) 100%);
-    pointer-events: auto; cursor: grab; display: flex; align-items: center; justify-content: center;
-    color: #f6e7c1; font-size: 11px; font-weight: 800; text-align: center; padding: 6px;
-  }
+  .rival-curse-seal.tap-shake { animation: curseTapShake 0.2s ease; }
+  .rival-curse-glyph { font-size: 28px; font-weight: 900; color: #ff8787; line-height: 1.05; text-shadow: 0 0 8px #e03131; }
+  .rival-curse-title { font-size: 11px; font-weight: 900; color: #ffd43b; margin-top: 3px; }
+  .rival-curse-hint { font-size: 10px; font-weight: 800; color: #fff5f5; margin-top: 2px; line-height: 1.25; }
   #toast {
     position: absolute; left: 50%; top: 52px; transform: translateX(-50%); z-index: 60;
     background: rgba(25, 20, 14, 0.92); color: #ffe066; border: 1.5px solid #f59f00;
@@ -418,7 +457,7 @@
     thunder_2: { id:'thunder_2', elem:'thunder', tier:2, name:'連鎖閃電', icon:'🌩️', cd:5.4, dmg:58, costGold:220, costScroll:3,
       evos:['彈跳4名敵人', '彈跳次數+2', '彈射附帶0.5s麻痺', '終極進化[超載電網]:結算感電爆傷'] },
     thunder_3: { id:'thunder_3', elem:'thunder', tier:3, name:'雷球術', icon:'🔮', cd:7.2, dmg:46, costGold:420, costScroll:6,
-      evos:['穿透緩推雷球', '雷球體積+40%', '移速減半延長電擊', '終極進化[磁暴核心]:牽引周圍怪物'] },
+      evos:['限時反彈雷球(4.5s)', '雷球體積+40%', '存在+2.5s+反彈電爆', '終極進化[磁暴核心]:牽引周圍怪物'] },
     thunder_4: { id:'thunder_4', elem:'thunder', tier:4, name:'九霄天雷陣', icon:'⛈️', cd:11.5, dmg:145, costGold:700, costScroll:10,
       evos:['全場密集雷雨', '對首領+80%破甲', '處決15%以下殘血', '終極進化[雷神降世]:全雷系冷卻縮短'] },
 
@@ -647,7 +686,7 @@
         atk: Math.round((18 + stage.id * 6) * stage.rivalScale), atkCd: 0, atkInterval: stage.id === 1 ? 1.45 : 1.2,
         skillCd: stage.id === 1 ? 8.5 : 5.5, buffs: { rage: 0, slow: 0, seal: 0 }
       },
-      enemies: [], bullets: [], zones: [], effects: [], particles: [], ambientParticles: [], homingOrbs: [], pendingDrafts: 0
+      enemies: [], bullets: [], zones: [], effects: [], particles: [], ambientParticles: [], homingOrbs: [], rivalCurses: [], flyingTalismans: [], pendingDrafts: 0
     };
   }
 
@@ -846,11 +885,14 @@
         });
       }
     } else if (sp.id === 'thunder_3') {
-      const ang = Math.atan2(target.y - heroY, target.x - heroX), spd = lv >= 3 ? 72 : 125;
+      let ang = Math.atan2(target.y - heroY, target.x - heroX);
+      if (Math.abs(Math.cos(ang)) < 0.28) ang += (Math.random() < 0.5 ? 0.36 : -0.36);
+      const spd = 175;
+      const orbLife = lv >= 3 ? 7.0 : 4.5;
       battle.bullets.push({
-        side:'player', x:heroX, y:heroY - 12, vx:Math.cos(ang)*spd, vy:Math.sin(ang)*spd,
-        dmg, elem:'thunder', pierce:99, radius: lv >= 2 ? 26 : 19, color:'#cc5de8',
-        kind:'orb', pull: lv >= 4, zapTimer: 0, trail: []
+        side:'player', x:heroX, y:heroY - 18, vx:Math.cos(ang)*spd, vy:Math.sin(ang)*spd,
+        dmg, elem:'thunder', pierce:999, radius: lv >= 2 ? 26 : 19, color:'#cc5de8',
+        kind:'orb', life: orbLife, maxLife: orbLife, bounceExplosion: lv >= 3, pull: lv >= 4, zapTimer: 0, trail: []
       });
     } else if (sp.id === 'thunder_4') {
       playTone(440, 'sawtooth', 0.3, 0.11);
@@ -1083,6 +1125,48 @@
       if (ho.life <= 0 || Math.hypot(dx, dy) < 16) battle.homingOrbs.splice(hi, 1);
     }
 
+    // 對手符咒減益計時 (存在期間我方普攻攻速 -15%, 點擊可加速消除)
+    for (let ci = battle.rivalCurses.length - 1; ci >= 0; ci--) {
+      const c = battle.rivalCurses[ci];
+      c.remain -= dt;
+      if (c.remain <= 0 || c.tapsLeft <= 0) {
+        if (c.el && c.el.parentNode) c.el.remove();
+        battle.rivalCurses.splice(ci, 1);
+      } else if (c.hintEl) {
+        c.hintEl.textContent = `點擊加快消除 (剩${c.tapsLeft}下 / ${c.remain.toFixed(1)}s)`;
+      }
+    }
+
+    // 我方符咒三段式飛行演出 (0~0.35s 浮現 -> 0.35~0.75s 飛越 -> 0.75s 抵達對手半場蓋大字)
+    for (let fi = battle.flyingTalismans.length - 1; fi >= 0; fi--) {
+      const ft = battle.flyingTalismans[fi];
+      ft.elapsed += dt;
+      if (ft.elapsed < 0.35) {
+        const p1 = ft.elapsed / 0.35;
+        ft.x = ft.sx;
+        ft.y = ft.sy - p1 * 18;
+        if (Math.random() < 0.45) spawnParticle(ft.x + (Math.random()-0.5)*50, ft.y + (Math.random()-0.5)*30, 0, -25, 2.8, '#ffd43b', 0.3, 'spark', 'player');
+      } else if (ft.elapsed < 0.75) {
+        const p2 = (ft.elapsed - 0.35) / 0.40;
+        const ease = p2 * p2 * (3 - 2 * p2);
+        ft.x = ft.sx + (ft.tx - ft.sx) * ease;
+        ft.y = (ft.sy - 18) + (ft.ty - (ft.sy - 18)) * ease;
+        const sc = 1.12 - ease * 0.25;
+        ft.el.style.transform = `translate(-50%, -50%) scale(${sc.toFixed(2)})`;
+        if (Math.random() < 0.85) {
+          const pSide = ft.y > splitY ? 'player' : 'rival';
+          spawnParticle(ft.x + (Math.random()-0.5)*24, ft.y + 12, (Math.random()-0.5)*30, 50, 3.2, Math.random()<0.5 ? '#ffd43b' : '#ff6b35', 0.32, 'circle', pSide);
+        }
+      } else {
+        if (ft.el && ft.el.parentNode) ft.el.remove();
+        deployRivalSealImpact(ft.effList, ft.dataUrl, ft.tx, ft.ty);
+        battle.flyingTalismans.splice(fi, 1);
+        continue;
+      }
+      ft.el.style.left = ft.x + 'px';
+      ft.el.style.top = ft.y + 'px';
+    }
+
     // 暴風雪 & 酸雨
     if (battle.blizzardTimer > 0) {
       battle.blizzardTimer -= dt;
@@ -1140,7 +1224,8 @@
     if (p.atkCd <= 0) {
       const isBasicLv4 = (p.spellLvs.basic_1 || 0) >= 4;
       if (fireBasicVolley('player', W * 0.5, H - 64, p.projectiles, p.atk, p.pierce, isBasicLv4)) {
-        p.atkCd = p.atkInterval;
+        const curseSlow = battle.rivalCurses.length > 0 ? 1.18 : 1.0;
+        p.atkCd = p.atkInterval * curseSlow;
         p.shotCounter++;
         const b2 = p.spellLvs.basic_2 || 0;
         if (b2 > 0 && p.shotCounter % (b2 >= 4 ? 2 : 3) === 0) {
@@ -1295,17 +1380,53 @@
       } else if (b.kind === 'dragon' && Math.random() < 0.85) {
         spawnParticle(b.x + (Math.random()-0.5)*b.radius, b.y, (Math.random()-0.5)*65, 45, 4.5, '#ffd43b', 0.32, 'circle', b.side);
       } else if (b.kind === 'orb') {
+        b.life -= dt;
+        let bounced = false;
+        const topBound = splitY + 6 + b.radius;
+        const botBound = H - 84 - b.radius;
+        if (b.x - b.radius <= 0) { b.x = b.radius; b.vx = Math.abs(b.vx); bounced = true; }
+        else if (b.x + b.radius >= W) { b.x = W - b.radius; b.vx = -Math.abs(b.vx); bounced = true; }
+        if (b.y <= topBound) { b.y = topBound; b.vy = Math.abs(b.vy); bounced = true; }
+        else if (b.y >= botBound) { b.y = botBound; b.vy = -Math.abs(b.vy); bounced = true; }
+
+        if (bounced) {
+          playTone(540, 'sine', 0.08, 0.05);
+          spawnBurst(b.x, b.y, 8, '#e5dbff', 115, 2.8, 0.3, 'spark', 'player');
+          addRing(b.x, b.y, b.radius + 14, '#cc5de8', 0.26, 'ring', 2.8);
+          if (b.bounceExplosion) {
+            addRing(b.x, b.y, 78, '#ffd43b', 0.34, 'ring', 3.5);
+            battle.enemies.forEach(m => {
+              if (m.side === 'player' && Math.hypot(m.x - b.x, m.y - b.y) <= 88) {
+                damageEnemy(m, Math.round(b.dmg * 0.8), 'thunder', true, false);
+                addJaggedBolt(b.x, b.y, m.x, m.y, '#ffd43b', 2.6, 0.26);
+              }
+            });
+          }
+        }
+
         b.zapTimer = (b.zapTimer || 0) - dt;
         if (b.zapTimer <= 0) {
-          b.zapTimer = 0.22;
+          b.zapTimer = 0.24;
           battle.enemies.forEach(m => {
-            if (m.side === 'player' && Math.hypot(m.x - b.x, m.y - b.y) < b.radius + 58) {
+            if (m.side === 'player' && Math.hypot(m.x - b.x, m.y - b.y) < b.radius + 60) {
               damageEnemy(m, Math.round(b.dmg * 0.45), 'thunder', true, false);
               addJaggedBolt(b.x, b.y, m.x, m.y, '#e5dbff', 2.4, 0.22);
               if (b.pull) { m.x += (b.x - m.x) * 0.18; m.y += (b.y - m.y) * 0.12; }
             }
           });
         }
+
+        if (b.life <= 0) {
+          addRing(b.x, b.y, 68, '#cc5de8', 0.36, 'ring', 3.5);
+          spawnBurst(b.x, b.y, 14, '#ffd43b', 130, 3.2, 0.38, 'spark', 'player');
+          battle.enemies.forEach(m => {
+            if (m.side === 'player' && Math.hypot(m.x - b.x, m.y - b.y) <= 72) {
+              damageEnemy(m, Math.round(b.dmg * 0.9), 'thunder', true, true);
+            }
+          });
+          battle.bullets.splice(i, 1);
+        }
+        continue;
       }
 
       if (b.x < -15 || b.x > W + 15 || b.y < -15 || b.y > H + 15 ||
@@ -1608,6 +1729,14 @@
     if (IMAGES.hero_player?.complete) {
       ctx.drawImage(IMAGES.hero_player, W * 0.5 - 28, H - 92 + battle.player.recoil, 56, 56);
     }
+    if (battle.rivalCurses.length > 0) {
+      ctx.save();
+      ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+      ctx.strokeStyle = '#1a0a0a'; ctx.lineWidth = 3;
+      ctx.strokeText('🔻 封印中: 攻速-15%', W * 0.5, H - 96);
+      ctx.fillStyle = '#ff8787'; ctx.fillText('🔻 封印中: 攻速-15%', W * 0.5, H - 96);
+      ctx.restore();
+    }
 
     // 繪製怪物 (帶受擊閃白高光 + 微幅縮放後仰)
     for (const e of battle.enemies) {
@@ -1727,6 +1856,11 @@
         const g = ctx.createRadialGradient(0, 0, 2, 0, 0, b.radius);
         g.addColorStop(0, '#fff'); g.addColorStop(0.5, '#cc5de8'); g.addColorStop(1, 'rgba(134,46,156,0.3)');
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, b.radius, 0, Math.PI * 2); ctx.fill();
+        if (b.maxLife) {
+          const lr = Math.max(0, b.life / b.maxLife);
+          ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 2.6;
+          ctx.beginPath(); ctx.arc(0, 0, b.radius + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lr); ctx.stroke();
+        }
         if (b.pull) {
           ctx.strokeStyle = 'rgba(255,212,59,0.85)'; ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
           ctx.beginPath(); ctx.arc(0, 0, b.radius + 16 - (battle.time * 32 % 16), 0, Math.PI * 2); ctx.stroke();
@@ -1904,47 +2038,134 @@
     showModal();
   }
 
+  const SEAL_CHARS_MAP = {
+    ink_blind: ['墨', '蔽'],
+    seal_spell: ['封', '印'],
+    haste_mob: ['狂', '攻'],
+    slow_atk: ['遲', '緩']
+  };
+
   function triggerPlayerPrank(effList, dataUrl) {
-    playTone(220, 'triangle', 0.22, 0.12);
-    triggerShake(4.5, 0.22);
+    if (!battle || battle.ended) return;
+    playTone(580, 'triangle', 0.18, 0.09);
+    addCastCircle('#ffd43b');
+    battle.player.recoil = 7;
+
+    // 階段 1: 筆跡去背浮現在主角前方 -> 階段 2: 飛越裂隙直奔對手半場
+    const sx = W * 0.5, sy = H - 148;
+    const tx = W * 0.5, ty = Math.round(splitY * 0.48);
+    const wrap = document.createElement('div');
+    wrap.className = 'float-glyph-wrap';
+    wrap.style.left = sx + 'px';
+    wrap.style.top = sy + 'px';
+    wrap.innerHTML = `<img src="${dataUrl}" />`;
+    document.getElementById('prankLayer').appendChild(wrap);
+
+    battle.flyingTalismans.push({
+      el: wrap, sx, sy, tx, ty, x: sx, y: sy,
+      elapsed: 0, effList, dataUrl
+    });
+  }
+
+  function deployRivalSealImpact(effList, dataUrl, tx, ty) {
+    if (!battle || battle.ended) return;
+    const layer = document.getElementById('prankLayer');
+    triggerShake(5.5, 0.25);
+    addRing(tx, ty, 120, '#ffd43b', 0.42, 'ring', 4);
+    spawnBurst(tx, ty, 18, '#ffd43b', 140, 3.8, 0.48, 'spark', 'rival');
+
     effList.forEach((eff, idx) => {
-      addEffectText(W * 0.5, splitY - 24 - idx * 20, `${eff.title}!`, '#ffd43b');
+      addEffectText(W * 0.5, splitY - 22 - idx * 20, `${eff.title}!`, '#ffd43b');
       if (eff.id === 'seal_spell') battle.rival.buffs.seal = 5.5;
       if (eff.id === 'slow_atk') battle.rival.buffs.slow = 6.5;
       if (eff.id === 'haste_mob') { battle.rival.buffs.rage = 6.5; battle.enemies.forEach(e => { if (e.side === 'rival') e.spd *= 1.55; }); }
     });
 
-    // 泛黃符咒 / 宣紙印章樣式 + 蓋章震動 + 墨水飛濺
-    const sz = effList.some(e => e.id === 'ink_blind') ? 156 : 108;
-    const h = Math.round(sz * 0.68);
-    const left = Math.round(24 + Math.random() * Math.max(20, W - sz - 48));
-    const top = Math.round(24 + Math.random() * Math.max(16, splitY - h - 56));
-    const rot = ((Math.random() - 0.5) * 14).toFixed(1) + 'deg';
+    // 階段 3a: 手繪圖案放大淡化作為對手半場背景符印
+    const bgEl = document.createElement('div');
+    bgEl.className = 'rival-seal-bg';
+    bgEl.style.left = tx + 'px';
+    bgEl.style.top = ty + 'px';
+    bgEl.style.width = '220px';
+    bgEl.style.height = '145px';
+    bgEl.innerHTML = `<img src="${dataUrl}" />`;
+    layer.appendChild(bgEl);
 
-    const wrap = document.createElement('div');
-    wrap.className = 'talisman-wrap';
-    wrap.style.setProperty('--rot', rot);
-    wrap.style.width = sz + 'px';
-    wrap.style.height = h + 'px';
-    wrap.style.left = left + 'px';
-    wrap.style.top = top + 'px';
-    wrap.innerHTML = `<img src="${dataUrl}" class="talisman-img" /><div class="talisman-seal">封</div>`;
-    document.getElementById('prankLayer').appendChild(wrap);
-    spawnBurst(left + sz * 0.5, top + h * 0.5, 16, '#1f1812', 130, 3.8, 0.45, 'circle', 'rival');
-    setTimeout(() => wrap.remove(), 5500);
+    // 階段 3b: 逐一蓋出 X 個大型水墨書法封印字 (一般 2 字 / 神筆雙倍 4 字)
+    const chars = effList.length >= 2
+      ? ['天', '罡', '封', '印']
+      : (SEAL_CHARS_MAP[effList[0].id] || ['封', '印']);
+    const grid = document.createElement('div');
+    grid.className = 'seal-char-grid';
+    grid.style.top = ty + 'px';
+    layer.appendChild(grid);
+
+    chars.forEach((ch, idx) => {
+      setTimeout(() => {
+        if (!battle || battle.ended || !grid.parentNode) return;
+        playTone(175 + idx * 45, 'sawtooth', 0.14, 0.1);
+        triggerShake(3.2, 0.12);
+        const box = document.createElement('div');
+        box.className = 'seal-char-box';
+        box.style.setProperty('--crot', ((Math.random() - 0.5) * 14).toFixed(1) + 'deg');
+        box.textContent = ch;
+        grid.appendChild(box);
+        spawnBurst(tx + (idx - (chars.length - 1) / 2) * 68, ty, 10, '#c92a2a', 110, 3.2, 0.36, 'circle', 'rival');
+      }, idx * 180);
+    });
+
+    setTimeout(() => {
+      if (bgEl.parentNode) bgEl.remove();
+      if (grid.parentNode) grid.remove();
+    }, 5500);
   }
 
   function spawnRivalInkBlot() {
     if (!battle || battle.ended) return;
-    const blot = document.createElement('div'); blot.className = 'ink-blot';
-    const sz = 110; blot.style.width = sz + 'px'; blot.style.height = sz + 'px';
-    blot.style.left = (35 + Math.random() * (W - sz - 70)) + 'px';
-    blot.style.top = (splitY + 45 + Math.random() * (H - splitY - sz - 150)) + 'px';
-    blot.innerHTML = '🖤 對手墨襲<br>滑動擦除';
-    let wipe = 0;
-    blot.onpointermove = (e) => { if (e.buttons === 0 && e.pointerType === 'mouse') return; wipe++; blot.style.opacity = String(Math.max(0.15, 1 - wipe / 16)); if (wipe >= 16) blot.remove(); };
-    document.getElementById('prankLayer').appendChild(blot);
-    setTimeout(() => { if (blot.parentNode) blot.remove(); }, 6000);
+    if (battle.rivalCurses.length >= 2) return; // 同時最多 2 個避免佔滿螢幕
+    const el = document.createElement('div');
+    el.className = 'rival-curse-seal';
+    const sz = 118;
+    const lx = Math.round(28 + Math.random() * Math.max(20, W - sz - 88));
+    const ly = Math.round(splitY + 42 + Math.random() * Math.max(20, H - splitY - sz - 155));
+    el.style.left = lx + 'px';
+    el.style.top = ly + 'px';
+    el.innerHTML = `
+      <div class="rival-curse-glyph">封</div>
+      <div class="rival-curse-title">對手封印 · 攻速-15%</div>
+      <div class="rival-curse-hint">點擊加快消除 (剩5下 / 6.0s)</div>
+    `;
+    const hintEl = el.querySelector('.rival-curse-hint');
+    const curse = { el, hintEl, remain: 6.0, tapsLeft: 5, cx: lx + sz * 0.5, cy: ly + sz * 0.5 };
+    battle.rivalCurses.push(curse);
+
+    el.onpointerdown = (ev) => {
+      ev.stopPropagation();
+      if (!battle || battle.ended || curse.tapsLeft <= 0) return;
+      ensureAudio();
+      curse.tapsLeft--;
+      curse.remain -= 1.2;
+      playTone(420 + (5 - curse.tapsLeft) * 85, 'triangle', 0.09, 0.09);
+      spawnBurst(curse.cx, curse.cy, 8, '#ff8787', 110, 3, 0.3, 'spark', 'player');
+      el.classList.remove('tap-shake');
+      void el.offsetWidth;
+      el.classList.add('tap-shake');
+      el.style.opacity = String(Math.max(0.32, 0.32 + (curse.tapsLeft / 5) * 0.68));
+
+      if (curse.tapsLeft <= 0 || curse.remain <= 0) {
+        playTone(740, 'triangle', 0.14, 0.1);
+        addRing(curse.cx, curse.cy, 58, '#69db7c', 0.3, 'ring', 3);
+        addEffectText(curse.cx, curse.cy - 10, '✨ 封印解除!', '#69db7c');
+        if (el.parentNode) el.remove();
+        const idx = battle.rivalCurses.indexOf(curse);
+        if (idx >= 0) battle.rivalCurses.splice(idx, 1);
+      } else {
+        hintEl.textContent = `點擊加快消除 (剩${curse.tapsLeft}下 / ${Math.max(0, curse.remain).toFixed(1)}s)`;
+      }
+    };
+
+    document.getElementById('prankLayer').appendChild(el);
+    addEffectText(curse.cx, ly - 10, '⚠️ 對手施放封印!', '#ff8787');
   }
 
   function finishBattle(playerWon) {
