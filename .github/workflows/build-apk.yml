@@ -1,0 +1,49 @@
+name: Build Signed APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Decode Release Keystore from Secret
+        if: env.KEYSTORE_BASE64 != ''
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > release-keystore.jks
+
+      - name: Generate Fallback Keystore if Secret not set
+        if: env.KEYSTORE_BASE64 == ''
+        run: |
+          keytool -genkeypair -v -keystore release-keystore.jks \
+            -alias zhuyin_release_key -keyalg RSA -keysize 2048 \
+            -validity 10000 -storepass zhuyin123456 -keypass zhuyin123456 \
+            -dname "CN=Scott Chen, OU=GameDev, O=ZhuyinTD, L=Taipei, ST=Taiwan, C=TW"
+
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_PATH: release-keystore.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'zhuyin123456' }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'zhuyin_release_key' }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'zhuyin123456' }}
+        run: chmod +x gradlew && ./gradlew assembleRelease
+
+      - name: Upload Signed APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhuyin-tower-defense-signed-apk
+          path: app/build/outputs/apk/release/*.apk
+          retention-days: 7
