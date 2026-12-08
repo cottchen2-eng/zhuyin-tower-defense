@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>元素無雙: 五系鏡像防線 v3.0</title>
+<title>元素無雙: 五系鏡像防線 v3.1 肉鴿爽感版</title>
 <style>
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   html, body {
@@ -570,13 +570,14 @@
             <div style="font-size:11.5px; color:#ffe066;">最高傷害: <span id="bossBestDmgTxt">0</span></div>
           </div>
           <div style="font-size:12px; color:#f1d7d5; line-height:1.45;">
-            限時 60 秒全力轟炸巨型上古兇獸! 依造成的總傷害發放 🪙金幣 與隨機裝備!
+            開局直接 10 連選構築理想流派, 限時 60 秒全力轟炸巨型上古兇獸! 依總傷害發放 🪙金幣、🪨陣石與裝備!
           </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px; flex-wrap:wrap; gap:6px;">
             <span style="font-size:12px;">今日次數: <b id="bossTriesTxt">2/2</b></span>
-            <div style="display:flex; gap:6px;">
-              <button class="btn-action btn-reward" style="width:auto; margin:0; padding:6px 10px; font-size:11.5px;" id="btnRefillBoss">🎁 補次數</button>
-              <button class="btn-action btn-primary" style="width:auto; margin:0; padding:6px 14px; font-size:13px;" id="btnStartBoss">⚔️ 開始討伐</button>
+            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+              <button class="btn-action" style="width:auto; margin:0; padding:6px 8px; font-size:11px;" id="btnBuyBossTry">🪙 買次數(150)</button>
+              <button class="btn-action btn-reward" style="width:auto; margin:0; padding:6px 8px; font-size:11px;" id="btnRefillBoss">🎁 補次數</button>
+              <button class="btn-action btn-primary" style="width:auto; margin:0; padding:6px 12px; font-size:12.5px;" id="btnStartBoss">⚔️ 討伐</button>
             </div>
           </div>
         </div>
@@ -705,8 +706,14 @@
     poison_4: { id:'poison_4', elem:'poison', tier:4, name:'冥府毒龍潭', icon:'🐍', cd:11.8, dmg:110, costGold:700, costScroll:10,
       evos:['全場酸雨疊5層劇毒', '酸雨持續延長', '對首領附加百分比毒傷', '終極進化[絕命蠱毒]:毒殺敵人縮減全CD'] },
 
-    basic_1: { id:'basic_1', elem:'basic', tier:1, name:'靈矢連射', icon:'🏹', passive:true, costGold:0, costScroll:0,
-      evos:['平行彈道+1', '普攻攻速+15%', '普攻傷害+25%', '終極進化[穿透齊射]:普攻穿透+2'] },
+    basic_multi: { id:'basic_multi', elem:'basic', tier:1, name:'多重箭', icon:'🏹', passive:true, costGold:0, costScroll:0,
+      evos:['平行箭矢+1 (單箭傷害-12%)', '平行箭矢+1 (共3支, 傷-12%)', '平行箭矢+1 (共4支, 傷-12%)', '終極進化[齊射]:平行5支光箭!'] },
+    basic_pierce: { id:'basic_pierce', elem:'basic', tier:1, name:'穿透箭', icon:'🔱', passive:true, costGold:0, costScroll:0,
+      evos:['穿透+1 且 普攻傷害+20%', '穿透+1 且 普攻傷害+20%', '穿透+1 且 普攻傷害+20%', '終極進化[貫日]:穿透+2 傷害+25%'] },
+    basic_split: { id:'basic_split', elem:'basic', tier:1, name:'分裂箭', icon:'✴️', passive:true, costGold:0, costScroll:0,
+      evos:['命中分裂2支小箭 (45%傷害)', '命中分裂3支小箭 (45%傷害)', '命中分裂4支小箭 (45%傷害)', '終極進化[漫天飛矢]:分裂5支小箭!'] },
+    basic_burst: { id:'basic_burst', elem:'basic', tier:1, name:'連續攻擊', icon:'⏩', passive:true, costGold:0, costScroll:0,
+      evos:['一次連射2波箭 (單箭傷害-15%)', '連射2波 + 攻速+15%', '一次連射3波箭 (單箭傷害-15%)', '終極進化[疾風連珠]:連射3波+攻速+18%'] },
     basic_2: { id:'basic_2', elem:'basic', tier:2, name:'散射飛刃', icon:'🗡️', passive:true, costGold:200, costScroll:3,
       evos:['每3次普攻射5把飛刃', '飛刃數量+2', '飛刃傷害+35%', '終極進化[暴雨梨花]:改為每2次普攻觸發'] },
     basic_3: { id:'basic_3', elem:'basic', tier:3, name:'破甲重弩', icon:'🎯', passive:true, costGold:400, costScroll:6,
@@ -761,7 +768,7 @@
     stamina: 30, maxStamina: 30, lastStaminaTick: Date.now(),
     stars: {}, bestTimes: {}, claimedChests: [],
     wallLv: 1, atkLv: 1,
-    unlockedSpells: ['thunder_1', 'ice_1', 'fire_1', 'poison_1', 'basic_1'],
+    unlockedSpells: ['thunder_1', 'ice_1', 'fire_1', 'poison_1', 'basic_multi', 'basic_pierce', 'basic_split', 'basic_burst'],
     equipped: { weapon: { slot:'weapon', rarity:1 }, helm:null, neck:null, armor:null, boots:null, ring:null },
     slotLvs: { weapon: 1, helm: 1, neck: 1, armor: 1, boots: 1, ring: 1 },
     bag: [
@@ -771,12 +778,17 @@
     stoneArray: { thunder: 0, ice: 0, fire: 0, poison: 0, wall: 0 },
     pityNormal: 0, pityHigh: 0, freeChestClaimed: false,
     endlessBest: 0, endlessTries: 5,
-    bossBestDmg: 0, bossTries: 2
+    bossBestDmg: 0, bossTries: 2, bossBuyCount: 0
   };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) save = { ...save, ...JSON.parse(raw) };
   } catch (e) {}
+  // 自動補齊 v3.1 普攻四大分支並移除舊 basic_1
+  save.unlockedSpells = save.unlockedSpells.filter(id => id !== 'basic_1');
+  ['basic_multi', 'basic_pierce', 'basic_split', 'basic_burst'].forEach(id => {
+    if (!save.unlockedSpells.includes(id)) save.unlockedSpells.push(id);
+  });
   function persist() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (e) {} }
   function totalStars() { return Object.values(save.stars).reduce((a, b) => a + (b || 0), 0); }
   function syncStamina() {
@@ -964,8 +976,9 @@
       wave: 1, maxWaves: mode === 'endless' ? 999 : (mode === 'boss' ? 1 : 15),
       waveTimer: 0, spawnTimer: 0, spawnedInWave: 0, toSpawnInWave: stage.id === 1 ? 5 : 6,
       bossTimeLeft: 60.0, bossTotalDmg: 0, bossSpawned: false, regenTimer: 5.0,
+      minuteBossTimer: 60.0,
       level: 1, exp: 0, nextExp: 42,
-      freeRefreshes: 2, rewardRefreshes: 2, knockbacksLeft: 1, superDrawLeft: 1,
+      freeRefreshes: mode === 'boss' ? 5 : 2, rewardRefreshes: 2, knockbacksLeft: 1, superDrawLeft: 1,
       knockbackHoldTimer: 0, scrollSpawnTimer: 30, scrollActiveTimer: 0, rivalDrawTimer: 22,
       shakeTimer: 0, shakeMag: 0, darkFlash: 0,
       blizzardTimer: 0, blizzardLv4: false,
@@ -973,8 +986,9 @@
       ambientTimer: 0,
       player: {
         wallHp: baseWall, wallMaxHp: baseWall, recoil: 0,
-        atk: stats.atk, atkCd: 0, atkInterval: Math.max(0.45, 0.92 / (1 + stats.spdPct / 100)),
-        projectiles: 1, pierce: 1, shotCounter: 0, crossbowCd: 4.0,
+        atk: stats.atk, dmgMult: 1.0, atkCd: 0, atkInterval: Math.max(0.38, 0.92 / (1 + stats.spdPct / 100)),
+        projectiles: 1, pierce: 1, splitArrows: 0, burstWaves: 1, burstQueue: [],
+        shotCounter: 0, crossbowCd: 4.0,
         spellLvs: {}, activeSlots: [], buffs: { seal: 0, thunderHaste: 0 }
       },
       rival: {
@@ -1030,7 +1044,7 @@
     const canReward = !useFree && battle.rewardRefreshes > 0;
 
     panel.innerHTML = `
-      <div style="text-align:center; font-size:17px; font-weight:900;">✨ 境界突破 · 五系強化 (Lv.${battle.level})</div>
+      <div style="text-align:center; font-size:17px; font-weight:900;">${battle.pendingDrafts > 1 ? `🔥 開局構築 · 剩餘 ${battle.pendingDrafts} 次選擇` : `✨ 境界突破 · 五系強化 (Lv.${battle.level})`}</div>
       <div style="text-align:center; font-size:11px; color:#664f35; margin-top:2px;">選擇技能或觸發進階分支進化 (Lv.4 解鎖終極形態與專屬特效)</div>
       <div class="cards-grid" id="draftCards"></div>
       ${useFree
@@ -1072,18 +1086,27 @@
     const p = battle.player;
     p.spellLvs[sp.id] = nextLv;
     if (sp.passive) {
-      if (sp.id === 'basic_1') {
-        if (nextLv === 1) p.projectiles += 1;
-        if (nextLv === 2) p.atkInterval = Math.max(0.45, p.atkInterval * 0.85);
-        if (nextLv === 3) p.atk = Math.round(p.atk * 1.25);
-        if (nextLv === 4) p.pierce += 2;
+      if (sp.id === 'basic_multi') {
+        p.projectiles += 1;
+        p.dmgMult = Math.max(0.35, p.dmgMult * 0.88);
+      } else if (sp.id === 'basic_pierce') {
+        p.pierce += (nextLv === 4 ? 2 : 1);
+        p.dmgMult *= (nextLv === 4 ? 1.25 : 1.20);
+      } else if (sp.id === 'basic_split') {
+        p.splitArrows = nextLv + 1;
+      } else if (sp.id === 'basic_burst') {
+        if (nextLv === 1) { p.burstWaves = 2; p.dmgMult = Math.max(0.35, p.dmgMult * 0.85); }
+        else if (nextLv === 2) { p.atkInterval = Math.max(0.32, p.atkInterval * 0.85); }
+        else if (nextLv === 3) { p.burstWaves = 3; p.dmgMult = Math.max(0.35, p.dmgMult * 0.85); }
+        else if (nextLv === 4) { p.atkInterval = Math.max(0.28, p.atkInterval * 0.82); }
       }
       return;
     }
     const existing = p.activeSlots.find(s => s.id === sp.id);
-    const scaledCd = +(sp.cd * Math.pow(1.08, nextLv - 1)).toFixed(1);
+    // 肉鴿爽感: 升級略微縮減冷卻, 讓滿屏技能更容易打出連發節奏
+    const scaledCd = +Math.max(1.8, sp.cd * Math.pow(0.94, nextLv - 1)).toFixed(1);
     if (existing) { existing.lv = nextLv; existing.maxCd = scaledCd; }
-    else if (p.activeSlots.length < 5) p.activeSlots.push({ id: sp.id, lv: nextLv, cd: 0.8, maxCd: scaledCd });
+    else if (p.activeSlots.length < 5) p.activeSlots.push({ id: sp.id, lv: nextLv, cd: 0.6, maxCd: scaledCd });
     renderSkillSlots();
   }
 
@@ -1099,24 +1122,37 @@
     return list[0];
   }
 
-  function fireBasicVolley(side, originX, originY, count, dmg, pierce = 1, isLv4 = false) {
+  const MAX_BULLETS = 180;
+  function pushBullet(b) {
+    if (!battle) return;
+    if (battle.bullets.length >= MAX_BULLETS) {
+      if (b.isSplitChild) return;
+      battle.bullets.shift();
+    }
+    battle.bullets.push(b);
+  }
+
+  function fireBasicVolley(side, originX, originY, count, dmg, pierce = 1, isLv4 = false, splitArrows = 0) {
     const target = findNearestToWall(side);
     if (!target) return false;
     const aimAngle = Math.atan2(target.y - originY, target.x - originX);
-    const speed = isLv4 ? 440 : 395;
+    const speed = isLv4 ? 450 : 400;
     if (side === 'player') battle.player.recoil = 6.5;
     else battle.rival.recoil = -6.0;
 
     for (let i = 0; i < count; i++) {
       const offsetIdx = i - (count - 1) / 2;
-      const perpX = -Math.sin(aimAngle) * offsetIdx * 12;
-      const perpY = Math.cos(aimAngle) * offsetIdx * 12;
-      battle.bullets.push({
+      const perpX = -Math.sin(aimAngle) * offsetIdx * 11;
+      const perpY = Math.cos(aimAngle) * offsetIdx * 11;
+      const spreadAng = aimAngle + offsetIdx * 0.035;
+      pushBullet({
         side, x: originX + perpX, y: originY + perpY,
-        vx: Math.cos(aimAngle) * speed, vy: Math.sin(aimAngle) * speed,
-        dmg, elem: 'basic', pierce, radius: isLv4 ? 8.5 : 7.2,
+        vx: Math.cos(spreadAng) * speed, vy: Math.sin(spreadAng) * speed,
+        dmg: Math.max(1, Math.round(dmg)), elem: 'basic', pierce,
+        splitArrows, isSplitChild: false,
+        radius: isLv4 ? 8.5 : 7.0,
         color: isLv4 ? '#fff3bf' : '#ffd43b', kind: isLv4 ? 'beam_arrow' : 'arrow',
-        rot: aimAngle, trail: []
+        rot: spreadAng, trail: []
       });
     }
     return true;
@@ -1338,21 +1374,32 @@
   };
 
   // ===== 11. 戰鬥主迴圈 =====
-  function spawnEnemy(side, isBoss = false) {
+  function spawnEnemy(side, isBoss = false, isMinuteBoss = false) {
     const st = battle.stage;
     const isMain = battle.mode === 'main';
-    const waveMult = battle.mode === 'endless' ? (1 + (battle.wave - 1) * 0.22) : (1 + (battle.wave - 1) * (st.id === 1 ? 0.09 : 0.14));
+    let hpMult, dmgMult, spdMult = 1.0;
+    if (battle.mode === 'endless') {
+      hpMult = Math.pow(1.20, battle.wave - 1) * (battle.wave >= 10 ? (1 + (battle.wave - 9) * 0.15) : 1);
+      dmgMult = Math.pow(1.12, battle.wave - 1);
+      spdMult = Math.min(1.65, 1 + Math.floor((battle.wave - 1) / 3) * 0.05);
+    } else {
+      hpMult = 1 + (battle.wave - 1) * (st.id === 1 ? 0.09 : 0.14);
+      dmgMult = hpMult;
+    }
     const sideMult = isMain ? (side === 'rival' ? st.rivalScale : st.scale) : 1.0;
     const elems = ['fire', 'ice', 'thunder', 'wind'];
-    const elem = isBoss ? st.elem : elems[(battle.wave + battle.spawnedInWave) % elems.length];
-    const hp = Math.round((isBoss ? 520 : 72) * waveMult * sideMult);
-    const spd = (isBoss ? 24 : (st.id === 1 && isMain ? 29 : 36) + Math.min(24, battle.wave * 1.2)) * (side === 'rival' && battle.rival.buffs.rage > 0 ? 1.55 : 1);
-    const x = 38 + Math.random() * (W - 76);
-    const y = isMain ? (side === 'player' ? splitY + 20 : splitY - 20) : 28;
+    const elem = (isBoss || isMinuteBoss) ? st.elem : elems[(battle.wave + battle.spawnedInWave) % elems.length];
+    const baseHp = isMinuteBoss ? 780 : (isBoss ? 520 : 72);
+    const hp = Math.round(baseHp * hpMult * sideMult);
+    const baseSpd = (isBoss || isMinuteBoss) ? 23 : ((st.id === 1 && isMain ? 29 : 35) + Math.min(22, battle.wave * 1.1));
+    const spd = baseSpd * spdMult * (side === 'rival' && battle.rival.buffs.rage > 0 ? 1.55 : 1);
+    const x = 32 + Math.random() * (W - 64);
+    const y = isMain ? (side === 'player' ? splitY + 20 : splitY - 20) : 26;
     battle.enemies.push({
       side, x, y, hp, maxHp: hp, spd,
-      dmg: Math.round((isBoss ? 68 : 15) * waveMult * sideMult),
-      elem, radius: isBoss ? 24 : 16, isBoss,
+      dmg: Math.round((isMinuteBoss ? 88 : (isBoss ? 68 : 15)) * dmgMult * sideMult),
+      elem, radius: isMinuteBoss ? 28 : (isBoss ? 24 : 16),
+      isBoss: isBoss || isMinuteBoss, isMinuteBoss,
       attacking: false, atkTimer: 0.6,
       hitFlash: 0, hitBounce: 0,
       freeze: 0, slow: 0, poison: 0, burn: 0, brittle: 0, weaken: 0, paralyzeFx: 0, chainBurn: false
@@ -1521,6 +1568,16 @@
       }
       if (battle.bossTimeLeft <= 0) { finishBattle(true); return; }
     } else {
+      // 每 1 分鐘定時出 1 隻秘境首領 (擊殺機率掉寶)
+      battle.minuteBossTimer -= dt;
+      if (battle.minuteBossTimer <= 0) {
+        battle.minuteBossTimer = 60.0;
+        spawnEnemy('player', true, true);
+        if (battle.mode === 'main') spawnEnemy('rival', true, true);
+        triggerShake(4.5, 0.25);
+        showSkillBanner('👑 秘境首領降臨! 擊殺機率掉寶!', '#ffd43b');
+      }
+
       battle.waveTimer += dt;
       battle.spawnTimer -= dt;
       if (battle.spawnedInWave < battle.toSpawnInWave && battle.spawnTimer <= 0) {
@@ -1528,24 +1585,50 @@
           ? (battle.wave % 5 === 0 && battle.spawnedInWave === 0)
           : (battle.wave === battle.maxWaves && battle.spawnedInWave === 0);
         const isHordeWave = battle.wave % 5 === 0;
-        spawnEnemy('player', isBossWave);
-        if (battle.mode === 'main') spawnEnemy('rival', isBossWave);
+        spawnEnemy('player', isBossWave, false);
+        if (battle.mode === 'main') spawnEnemy('rival', isBossWave, false);
         battle.spawnedInWave++;
-        battle.spawnTimer = isHordeWave ? 0.55 : (battle.stage.id === 1 && battle.mode === 'main' ? 1.35 : 1.05);
+        if (isHordeWave) {
+          battle.spawnTimer = 0.10; // 暴動波次: 5秒內瞬間湧出50隻怪!
+        } else if (battle.mode === 'endless') {
+          battle.spawnTimer = Math.max(0.28, 0.95 - (battle.wave - 1) * 0.04);
+        } else {
+          battle.spawnTimer = (battle.stage.id === 1 ? 1.25 : 0.95);
+        }
       }
       if (battle.spawnedInWave >= battle.toSpawnInWave && battle.waveTimer >= 7.5 && battle.wave < battle.maxWaves) {
         battle.wave++; battle.waveTimer = 0; battle.spawnedInWave = 0;
-        battle.toSpawnInWave = battle.wave % 5 === 0 ? (battle.stage.id === 1 && battle.mode === 'main' ? 10 : 14) : 6 + Math.floor(battle.wave * 0.65);
-        if (battle.wave % 5 === 0) showSkillBanner(`⚠️ 第${battle.wave}波 首領屍潮!`, '#ff6b6b');
+        const isRiot = battle.wave % 5 === 0;
+        if (isRiot) {
+          battle.toSpawnInWave = (battle.mode === 'main' && battle.stage.id === 1) ? 25 : 50;
+          triggerShake(5, 0.28);
+          showSkillBanner(`🚨 第${battle.wave}波 怪物暴動 (${battle.toSpawnInWave}隻)!`, '#ff6b6b');
+        } else {
+          battle.toSpawnInWave = 8 + Math.floor(battle.wave * 0.9);
+        }
       }
     }
 
-    // 玩家普攻 + 普攻系高階被動
+    // 玩家普攻 (含多重/穿透/分裂/連續攻擊) + 普攻系高階被動
     const p = battle.player;
+    const isBasicLv4 = (p.spellLvs.basic_multi || 0) >= 4 || (p.spellLvs.basic_pierce || 0) >= 4;
+    const effAtk = Math.max(5, Math.round(p.atk * p.dmgMult));
+
+    // 處理連續攻擊佇列
+    for (let qi = p.burstQueue.length - 1; qi >= 0; qi--) {
+      p.burstQueue[qi] -= dt;
+      if (p.burstQueue[qi] <= 0) {
+        p.burstQueue.splice(qi, 1);
+        fireBasicVolley('player', W * 0.5, H - 64, p.projectiles, effAtk, p.pierce, isBasicLv4, p.splitArrows);
+      }
+    }
+
     p.atkCd -= dt;
     if (p.atkCd <= 0) {
-      const isBasicLv4 = (p.spellLvs.basic_1 || 0) >= 4;
-      if (fireBasicVolley('player', W * 0.5, H - 64, p.projectiles, p.atk, p.pierce, isBasicLv4)) {
+      if (fireBasicVolley('player', W * 0.5, H - 64, p.projectiles, effAtk, p.pierce, isBasicLv4, p.splitArrows)) {
+        for (let bw = 1; bw < p.burstWaves; bw++) {
+          p.burstQueue.push(bw * 0.12);
+        }
         const curseSlow = battle.rivalCurses.length > 0 ? 1.18 : 1.0;
         p.atkCd = p.atkInterval * curseSlow;
         p.shotCounter++;
@@ -1770,7 +1853,22 @@
           const finalDmg = damageEnemy(e, b.dmg, b.elem, isSkill, isCrit);
 
           if (b.kind === 'arrow' || b.kind === 'beam_arrow') {
-            spawnBurst(b.x, b.y, 5, '#ffd43b', 80, 2.5, 0.24, 'spark', b.side);
+            spawnBurst(b.x, b.y, 4, '#ffd43b', 80, 2.4, 0.22, 'spark', b.side);
+            if (b.splitArrows > 0 && !b.isSplitChild && b.side === 'player') {
+              const sc = b.splitArrows;
+              const baseAng = b.rot || -Math.PI / 2;
+              for (let s = 0; s < sc; s++) {
+                const spread = (s - (sc - 1) / 2) * 0.34;
+                const ang = baseAng + spread;
+                pushBullet({
+                  side: 'player', x: e.x, y: e.y - 6,
+                  vx: Math.cos(ang) * 340, vy: Math.sin(ang) * 340,
+                  dmg: Math.max(2, Math.round(b.dmg * 0.45)),
+                  elem: 'basic', pierce: 1, splitArrows: 0, isSplitChild: true,
+                  radius: 4.8, color: '#ffe066', kind: 'arrow', rot: ang, trail: []
+                });
+              }
+            }
           } else if (b.kind === 'blade') {
             battle.effects.push({ type:'slash', x:e.x, y:e.y, color:b.color, life:0.22, maxLife:0.22 });
           } else if (b.kind === 'heavy') {
@@ -1835,6 +1933,25 @@
       if (e.hp <= 0) {
         spawnDeathBurst(e);
         if (e.side === 'player') {
+          if (e.isMinuteBoss) {
+            const roll = Math.random();
+            if (roll < 0.45) {
+              const dropG = createRandomGear(1, 3);
+              save.bag.push(dropG); persist();
+              const gm = GEAR_SLOTS.find(x => x.key === dropG.slot);
+              const msg = `🎁 首領掉寶: [${RARITY_META[dropG.rarity].name}${gm.name}]!`;
+              showToast(msg); addEffectText(e.x, e.y - 24, msg, '#ffd43b');
+            } else if (roll < 0.80) {
+              const stn = 3 + Math.floor(Math.random() * 3);
+              save.stones += stn; persist();
+              const msg = `🎁 首領掉寶: 🪨陣石 x${stn}!`;
+              showToast(msg); addEffectText(e.x, e.y - 24, msg, '#a5d8ff');
+            } else {
+              save.scrolls += 2; persist();
+              const msg = `🎁 首領掉寶: 📜元素卷軸 x2!`;
+              showToast(msg); addEffectText(e.x, e.y - 24, msg, '#69db7c');
+            }
+          }
           if (e.chainBurn && e.burn > 0) {
             addRing(e.x, e.y, 60, '#ff5722', 0.34, 'ring', 3.5);
             spawnBurst(e.x, e.y, 12, '#ff6b35', 110, 3.4, 0.38, 'circle');
@@ -2857,6 +2974,8 @@
     document.getElementById('endlessTriesTxt').textContent = `${save.endlessTries}/5`;
     document.getElementById('bossBestDmgTxt').textContent = save.bossBestDmg;
     document.getElementById('bossTriesTxt').textContent = `${save.bossTries}/2`;
+    const buyCost = [150, 250, 400][Math.min(2, save.bossBuyCount || 0)];
+    document.getElementById('btnBuyBossTry').textContent = `🪙 買次數(${buyCost})`;
   }
 
   function launchBattle(mode = 'main') {
@@ -2895,6 +3014,9 @@
       `;
       panel.querySelector('#btnGoDraft').onclick = () => { closeModal(); battle.pendingDrafts = 1; openDraftModal(); };
       showModal();
+    } else if (mode === 'boss') {
+      battle.pendingDrafts = 10;
+      openDraftModal();
     } else {
       battle.pendingDrafts = 1;
       openDraftModal();
@@ -2998,7 +3120,17 @@
   document.getElementById('btnStartEndless').onclick = () => launchBattle('endless');
   document.getElementById('btnRefillEndless').onclick = () => triggerRewardedAd('補充無盡幻境次數 +2', () => { save.endlessTries = Math.min(5, save.endlessTries + 2); persist(); renderHome(); });
   document.getElementById('btnStartBoss').onclick = () => launchBattle('boss');
-  document.getElementById('btnRefillBoss').onclick = () => triggerRewardedAd('補充上古兇獸次數 +1', () => { save.bossTries = Math.min(2, save.bossTries + 1); persist(); renderHome(); });
+  document.getElementById('btnRefillBoss').onclick = () => triggerRewardedAd('補充上古兇獸次數 +1', () => { save.bossTries = Math.min(5, save.bossTries + 1); persist(); renderHome(); });
+  document.getElementById('btnBuyBossTry').onclick = () => {
+    const cost = [150, 250, 400][Math.min(2, save.bossBuyCount || 0)];
+    if (save.gold >= cost) {
+      save.gold -= cost; save.bossTries += 1; save.bossBuyCount = (save.bossBuyCount || 0) + 1;
+      persist(); renderHome();
+      showToast(`🪙 購買成功! 上古兇獸挑戰次數 +1`);
+    } else {
+      showToast(`金幣不足! 需要 ${cost}🪙`);
+    }
+  };
 
   document.getElementById('prevStage').onclick = () => { selectedStageIdx = (selectedStageIdx - 1 + STAGES.length) % STAGES.length; renderHome(); };
   document.getElementById('nextStage').onclick = () => { selectedStageIdx = (selectedStageIdx + 1) % STAGES.length; renderHome(); };
