@@ -428,7 +428,7 @@
       <div class="player-badge">
         <img src="images/app_icon.jpg" class="player-avatar" alt="頭像" />
         <div>
-          <div style="font-size:12px;">道長 · ⭐<span id="homeStars">0</span>/18</div>
+          <div style="font-size:12px;">道長 · ⭐<span id="homeStars">0</span></div>
           <div style="font-size:10px; color:#ffd43b;">戰力 <span id="homePower">100</span></div>
         </div>
       </div>
@@ -726,21 +726,65 @@
       evos:['普攻10次召喚8把追蹤劍', '飛劍數量+4', '飛劍附帶額外爆傷', '終極進化[劍陣無雙]:門檻降至6次普攻'] }
   };
 
-  const STAGES = [
-    { id: 1, name: '第1關·赤壁初戰 (新手)', rival: '烈焰先鋒', elem: 'fire',    scale: 0.65, rivalScale: 0.60, dropGold: 130, dropScroll: 2, mobs: ['fire', 'wind', 'boss'] },
-    { id: 2, name: '第2關·極北冰原',       rival: '霜寒司馬', elem: 'ice',     scale: 1.15, rivalScale: 1.08, dropGold: 180, dropScroll: 3, mobs: ['ice', 'fire', 'boss'] },
-    { id: 3, name: '第3關·九霄雷獄',       rival: '狂雷張角', elem: 'thunder', scale: 1.50, rivalScale: 1.40, dropGold: 230, dropScroll: 4, mobs: ['thunder', 'ice', 'boss'] },
-    { id: 4, name: '第4關·颶風魔谷',       rival: '風暴呂布', elem: 'wind',    scale: 1.90, rivalScale: 1.80, dropGold: 290, dropScroll: 5, mobs: ['wind', 'thunder', 'boss'] },
-    { id: 5, name: '第5關·炎霜雙煞',       rival: '赤霄魔帥', elem: 'fire',    scale: 2.35, rivalScale: 2.25, dropGold: 360, dropScroll: 6, mobs: ['fire', 'ice', 'boss'] },
-    { id: 6, name: '第6關·天音神殿',       rival: '五系宗師', elem: 'thunder', scale: 2.95, rivalScale: 2.80, dropGold: 450, dropScroll: 8, mobs: ['thunder', 'wind', 'boss'] }
+  const BASE_STAGES = [
+    { id: 1, name: '第1關·赤壁初戰 (新手)', rival: '烈焰先鋒', elem: 'fire',    scale: 0.65, rivalScale: 0.60, dropGold: 130, dropScroll: 2, mobs: ['fire', 'wind', 'bomber'] },
+    { id: 2, name: '第2關·極北冰原',       rival: '霜寒司馬', elem: 'ice',     scale: 1.15, rivalScale: 1.08, dropGold: 180, dropScroll: 3, mobs: ['ice', 'bomber', 'splitter'] },
+    { id: 3, name: '第3關·九霄雷獄',       rival: '狂雷張角', elem: 'thunder', scale: 1.50, rivalScale: 1.40, dropGold: 230, dropScroll: 4, mobs: ['thunder', 'shaman', 'splitter'] },
+    { id: 4, name: '第4關·颶風魔谷',       rival: '風暴呂布', elem: 'wind',    scale: 1.90, rivalScale: 1.80, dropGold: 290, dropScroll: 5, mobs: ['wind', 'golem', 'shaman'] },
+    { id: 5, name: '第5關·炎霜雙煞',       rival: '赤霄魔帥', elem: 'fire',    scale: 2.35, rivalScale: 2.25, dropGold: 360, dropScroll: 6, mobs: ['fire', 'shielder', 'golem'] },
+    { id: 6, name: '第6關·天音神殿',       rival: '五系宗師', elem: 'thunder', scale: 2.95, rivalScale: 2.80, dropGold: 450, dropScroll: 8, mobs: ['assassin', 'shielder', 'summoner'] }
   ];
 
+  const INF_THEMES = [
+    { title: '赤炎魔域', rival: '焚天魔尊', elem: 'fire',    mobs: ['bomber', 'golem', 'summoner'] },
+    { title: '極寒冰獄', rival: '永凍鬼王', elem: 'ice',     mobs: ['shielder', 'shaman', 'summoner'] },
+    { title: '九霄雷海', rival: '滅世雷神', elem: 'thunder', mobs: ['assassin', 'splitter', 'summoner'] },
+    { title: '狂風峽谷', rival: '破空妖聖', elem: 'wind',    mobs: ['splitter', 'bomber', 'assassin'] },
+    { title: '幽毒沼澤', rival: '萬蠱老祖', elem: 'fire',    mobs: ['shaman', 'golem', 'shielder'] },
+    { title: '太虛裂界', rival: '混沌霸主', elem: 'thunder', mobs: ['assassin', 'shielder', 'summoner'] }
+  ];
+
+  function getStage(stageId) {
+    const id = Math.max(1, Math.floor(stageId));
+    if (id <= BASE_STAGES.length) return BASE_STAGES[id - 1];
+    const theme = INF_THEMES[(id - 7) % INF_THEMES.length];
+    const extra = id - 6;
+    const scale = +(2.95 * Math.pow(1.18, extra)).toFixed(2);
+    const rivalScale = +(2.80 * Math.pow(1.17, extra)).toFixed(2);
+    return {
+      id,
+      name: `第${id}關·${theme.title}`,
+      rival: `${theme.rival} Lv.${id}`,
+      elem: theme.elem,
+      scale,
+      rivalScale,
+      dropGold: 450 + extra * 95,
+      dropScroll: 8 + Math.floor(extra * 1.5),
+      mobs: theme.mobs
+    };
+  }
+
+  function getMaxUnlockedStageId() {
+    let maxCleared = 0;
+    for (const [k, v] of Object.entries(save.stars || {})) {
+      if ((v || 0) >= 1) maxCleared = Math.max(maxCleared, Number(k) || 0);
+    }
+    return maxCleared + 1;
+  }
+
   const MOB_INTEL = {
-    fire:    { name: '火炎小鬼', img: 'images/mob_fire.png',    desc: '近戰攻城 | 抵達城牆持續撕咬' },
-    ice:     { name: '寒冰靈體', img: 'images/mob_ice.png',     desc: '血量偏厚 | 需用火/毒/雷壓制' },
-    thunder: { name: '紫雷妖卒', img: 'images/mob_thunder.png', desc: '攻城頻率快 | 建議冰系緩速' },
-    wind:    { name: '疾風靈雀', img: 'images/mob_wind.png',    desc: '移速極快 | 優先用普攻與落雷攔截' },
-    boss:    { name: '魔甲首領', img: 'images/mob_boss.png',    desc: '第15波登場 | 持續重擊城牆' }
+    fire:     { name: '火炎小鬼',   img: 'images/mob_fire.png',    desc: '近戰攻城 | 抵達城牆持續撕咬' },
+    ice:      { name: '寒冰靈體',   img: 'images/mob_ice.png',     desc: '血量偏厚 | 需用火/毒/雷壓制' },
+    thunder:  { name: '紫雷妖卒',   img: 'images/mob_thunder.png', desc: '攻城頻率快 | 建議冰系緩速' },
+    wind:     { name: '疾風靈雀',   img: 'images/mob_wind.png',    desc: '移速極快 | 優先用普攻與落雷攔截' },
+    boss:     { name: '魔甲首領',   img: 'images/mob_boss.png',    desc: '高血量首領 | 持續重擊城牆' },
+    bomber:   { name: '自爆炎魔',   img: 'images/mob_fire.png',    desc: '極速衝鋒 | 撞牆自爆3倍巨傷並加速周圍怪' },
+    shaman:   { name: '治療薩滿',   img: 'images/mob_thunder.png', desc: '中距輔助 | 每3秒回復周圍怪物12%血量' },
+    splitter: { name: '疾風分裂蟲', img: 'images/mob_wind.png',    desc: '死亡分裂 | 陣亡時分裂出2隻迷你風蟲衝鋒' },
+    golem:    { name: '岩石巨傀儡', img: 'images/mob_boss.png',    desc: '重裝坦克 | 免疫擊退且普攻減傷35%, 懼怕毒火' },
+    shielder: { name: '寒冰護盾衛', img: 'images/mob_ice.png',     desc: '能量護盾 | 自帶50%護盾, 盾在時免疫冰凍麻痺' },
+    assassin: { name: '暗影瞬移刺客', img: 'images/mob_thunder.png', desc: '半血瞬移 | 血低於50%向前瞬移80px並短暫隱身' },
+    summoner: { name: '災厄召喚師', img: 'images/mob_boss.png',    desc: '新首領 | 每10秒召喚6隻小怪並丟出封印干擾' }
   };
 
   // ===== 5. 裝備 / 石陣 / 商城設定與存檔 =====
@@ -855,7 +899,7 @@
   window.addEventListener('resize', resizeCanvas);
   resizeCanvas();
 
-  let selectedStageIdx = 0, activeSpellFilter = 'thunder', battle = null, lastFrameTime = performance.now();
+  let selectedStageId = 1, activeSpellFilter = 'thunder', battle = null, lastFrameTime = performance.now();
 
   // ===== VFX 粒子、受擊回饋、死亡爆散與傷害跳字分級 =====
   const MAX_PARTICLES = 320;
@@ -901,16 +945,26 @@
 
   function damageEnemy(e, rawDmg, elem = 'basic', isSkill = false, isCrit = false) {
     if (!e || e.hp <= 0) return 0;
+    if (e.stealth > 0 && !isSkill) return 0; // 暗影刺客隱身時免疫非技能普攻彈道
     const st = battle.stats;
     let dmgMult = (e.brittle > 0 ? 1.4 : 1.0);
+    if (e.kind === 'golem' && elem === 'basic') dmgMult *= 0.65; // 岩石巨傀儡普攻減傷 35%
+    if (e.kind === 'golem' && (elem === 'poison' || elem === 'fire')) dmgMult *= 1.35; // 懼怕毒火
     if (e.side === 'player') {
       dmgMult *= (st.elemBonus[elem] || 1.0);
       if (isSkill) dmgMult *= (1 + st.skillPct / 100);
       if (!isCrit && Math.random() * 100 < st.critPct) isCrit = true;
       if (isCrit) dmgMult *= 1.5;
     }
-    const finalDmg = Math.max(1, Math.round(rawDmg * dmgMult));
-    e.hp -= finalDmg;
+    let finalDmg = Math.max(1, Math.round(rawDmg * dmgMult));
+    if (e.shield > 0) {
+      const absorb = Math.min(e.shield, finalDmg);
+      e.shield -= absorb;
+      const rem = finalDmg - absorb;
+      if (rem > 0) e.hp -= rem;
+    } else {
+      e.hp -= finalDmg;
+    }
     if (battle.mode === 'boss' && e.side === 'player') battle.bossTotalDmg += finalDmg;
     e.hitFlash = 0.095;
     e.hitBounce = 1.0;
@@ -1440,7 +1494,26 @@
   };
 
   // ===== 11. 戰鬥主迴圈 =====
-  function spawnEnemy(side, isBoss = false, isMinuteBoss = false) {
+  function pickMonsterKind(st, isBoss, isMinuteBoss) {
+    if (isBoss || isMinuteBoss) {
+      if (battle.mode === 'endless' || st.id >= 6) return Math.random() < 0.55 ? 'summoner' : 'boss';
+      return 'boss';
+    }
+    let pool = ['fire', 'ice', 'thunder', 'wind'];
+    if (battle.mode === 'endless') {
+      pool = ['fire', 'ice', 'thunder', 'wind', 'bomber', 'splitter', 'shaman', 'golem', 'shielder', 'assassin'];
+    } else {
+      if (st.id >= 1) pool.push('bomber');
+      if (st.id >= 2) pool.push('splitter');
+      if (st.id >= 3) pool.push('shaman');
+      if (st.id >= 4) pool.push('golem');
+      if (st.id >= 5) pool.push('shielder');
+      if (st.id >= 6) pool.push('assassin');
+    }
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  function spawnEnemy(side, isBoss = false, isMinuteBoss = false, forcedKind = null, forcedPos = null) {
     const st = battle.stage;
     const isMain = battle.mode === 'main';
     let hpMult, dmgMult, spdMult = 1.0;
@@ -1453,20 +1526,51 @@
       dmgMult = hpMult;
     }
     const sideMult = isMain ? (side === 'rival' ? st.rivalScale : st.scale) : 1.0;
-    const elems = ['fire', 'ice', 'thunder', 'wind'];
-    const elem = (isBoss || isMinuteBoss) ? st.elem : elems[(battle.wave + battle.spawnedInWave) % elems.length];
-    const baseHp = isMinuteBoss ? 780 : (isBoss ? 520 : 72);
+    const kind = forcedKind || pickMonsterKind(st, isBoss, isMinuteBoss);
+
+    let elem = st.elem;
+    let baseHp = 72, baseSpd = (st.id === 1 && isMain ? 29 : 35) + Math.min(22, battle.wave * 1.1);
+    let baseDmg = 15, radius = 16, shieldRatio = 0;
+
+    if (kind === 'fire' || kind === 'ice' || kind === 'thunder' || kind === 'wind') {
+      elem = kind;
+      if (kind === 'ice') baseHp = 95;
+      if (kind === 'wind') baseSpd *= 1.25;
+    } else if (kind === 'bomber') {
+      elem = 'fire'; baseHp = 60; baseSpd *= 1.48; baseDmg = 45; radius = 16;
+    } else if (kind === 'shaman') {
+      elem = 'thunder'; baseHp = 88; baseSpd *= 0.85; baseDmg = 10; radius = 17;
+    } else if (kind === 'splitter') {
+      elem = 'wind'; baseHp = 54; baseSpd *= 1.18; baseDmg = 12; radius = 15;
+    } else if (kind === 'mini_wind') {
+      elem = 'wind'; baseHp = 28; baseSpd *= 1.42; baseDmg = 9; radius = 11;
+    } else if (kind === 'golem') {
+      elem = 'fire'; baseHp = 195; baseSpd *= 0.62; baseDmg = 28; radius = 22;
+    } else if (kind === 'shielder') {
+      elem = 'ice'; baseHp = 96; baseSpd *= 0.88; baseDmg = 18; radius = 18; shieldRatio = 0.5;
+    } else if (kind === 'assassin') {
+      elem = 'thunder'; baseHp = 76; baseSpd *= 1.22; baseDmg = 22; radius = 16;
+    } else if (kind === 'summoner') {
+      elem = 'thunder'; baseHp = isMinuteBoss ? 920 : 680; baseSpd = 19; baseDmg = 72; radius = 29;
+    } else {
+      elem = st.elem; baseHp = isMinuteBoss ? 780 : 520; baseSpd = 23; baseDmg = isMinuteBoss ? 88 : 68; radius = isMinuteBoss ? 28 : 24;
+    }
+
     const hp = Math.round(baseHp * hpMult * sideMult);
-    const baseSpd = (isBoss || isMinuteBoss) ? 23 : ((st.id === 1 && isMain ? 29 : 35) + Math.min(22, battle.wave * 1.1));
+    const maxShield = Math.round(hp * shieldRatio);
     const spd = baseSpd * spdMult * (side === 'rival' && battle.rival.buffs.rage > 0 ? 1.55 : 1);
-    const x = 32 + Math.random() * (W - 64);
-    const y = isMain ? (side === 'player' ? splitY + 20 : splitY - 20) : 26;
+    const x = forcedPos ? forcedPos.x : (32 + Math.random() * (W - 64));
+    const y = forcedPos ? forcedPos.y : (isMain ? (side === 'player' ? splitY + 20 : splitY - 20) : 26);
+
     battle.enemies.push({
-      side, x, y, hp, maxHp: hp, spd,
-      dmg: Math.round((isMinuteBoss ? 88 : (isBoss ? 68 : 15)) * dmgMult * sideMult),
-      elem, radius: isMinuteBoss ? 28 : (isBoss ? 24 : 16),
-      isBoss: isBoss || isMinuteBoss, isMinuteBoss,
+      side, kind, x, y, hp, maxHp: hp, shield: maxShield, maxShield, spd,
+      dmg: Math.round(baseDmg * dmgMult * sideMult),
+      elem, radius,
+      isBoss: isBoss || isMinuteBoss || kind === 'boss' || kind === 'summoner',
+      isMinuteBoss,
       attacking: false, atkTimer: 0.6,
+      skillTimer: kind === 'shaman' ? 3.0 : (kind === 'summoner' ? 8.5 : 0),
+      blinked: false, stealth: 0, hasteBuff: 0,
       hitFlash: 0, hitBounce: 0,
       freeze: 0, slow: 0, poison: 0, burn: 0, brittle: 0, weaken: 0, paralyzeFx: 0, chainBurn: false
     });
@@ -1814,7 +1918,7 @@
             damageEnemy(e, z.dmg, elemMap[z.kind] || 'basic', true, false);
             if (z.kind === 'ice_wall') {
               e.slow = Math.max(e.slow, 1.2);
-              if (z.pushChance && Math.random() < 0.2) e.y = Math.max(splitY + 22, e.y - 20);
+              if (z.pushChance && e.kind !== 'golem' && Math.random() < 0.2) e.y = Math.max(splitY + 22, e.y - 20);
               if (z.permaFreeze && Math.random() < 0.25) e.freeze = Math.max(e.freeze, 1.2);
             }
             if (z.kind === 'poison_mist') {
@@ -1999,8 +2103,34 @@
       if (e.weaken > 0) e.weaken -= dt;
       if (e.paralyzeFx > 0) e.paralyzeFx -= dt;
 
+      if (e.stealth > 0) e.stealth = Math.max(0, e.stealth - dt);
+      if (e.hasteBuff > 0) e.hasteBuff = Math.max(0, e.hasteBuff - dt);
+
+      // 寒冰護盾衛: 護盾存在時免疫凍結與麻痺
+      if (e.shield > 0) { e.freeze = 0; e.paralyzeFx = 0; }
+
+      // 暗影瞬移刺客: 血量首次低於 50% 時向前瞬移 80px 並短暫隱身 1.2s
+      if (e.kind === 'assassin' && !e.blinked && e.hp > 0 && e.hp < e.maxHp * 0.5) {
+        e.blinked = true;
+        e.stealth = 1.2;
+        const wallLimit = e.side === 'player' ? (H - 96) : 96;
+        e.y = e.side === 'player' ? Math.min(wallLimit, e.y + 80) : Math.max(wallLimit, e.y - 80);
+        spawnBurst(e.x, e.y, 10, '#cc5de8', 95, 3, 0.35, 'spark', e.side);
+        if (e.side === 'player') addEffectText(e.x, e.y - 16, '💨 暗影瞬移!', '#e5dbff');
+      }
+
       if (e.hp <= 0) {
         spawnDeathBurst(e);
+        // 疾風分裂蟲: 死亡分裂出 2 隻迷你風蟲
+        if (e.kind === 'splitter') {
+          for (let spI = -1; spI <= 1; spI += 2) {
+            spawnEnemy(e.side, false, false, 'mini_wind', {
+              x: Math.max(24, Math.min(W - 24, e.x + spI * 18)),
+              y: e.y
+            });
+          }
+          if (e.side === 'player') addEffectText(e.x, e.y - 14, '🌀 分裂!', '#63e6be');
+        }
         if (e.side === 'player') {
           if (e.isMinuteBoss) {
             const roll = Math.random();
@@ -2042,13 +2172,61 @@
 
       if (e.side === 'player' && e.y >= dangerY) hasDangerMob = true;
       if (e.freeze > 0) { e.freeze -= dt; continue; }
-      const moveSpd = e.spd * (e.slow > 0 ? 0.55 : 1.0);
+      const moveSpd = e.spd * (e.slow > 0 ? 0.55 : 1.0) * (e.hasteBuff > 0 ? 1.45 : 1.0);
       if (e.slow > 0) e.slow -= dt;
 
+      // 治療薩滿: 停留中距離, 每 3 秒回復周圍 90px 內友軍 12% 血量
+      if (e.kind === 'shaman') {
+        e.skillTimer -= dt;
+        if (e.skillTimer <= 0) {
+          e.skillTimer = 3.0;
+          addRing(e.x, e.y, 90, '#69db7c', 0.35, 'ring', 2.5);
+          battle.enemies.forEach(ally => {
+            if (ally.side === e.side && ally.hp > 0 && Math.hypot(ally.x - e.x, ally.y - e.y) <= 90) {
+              ally.hp = Math.min(ally.maxHp, ally.hp + Math.round(ally.maxHp * 0.12));
+            }
+          });
+          if (e.side === 'player') addEffectText(e.x, e.y - 16, '💚 群體治療', '#69db7c');
+        }
+      }
+
+      // 災厄召喚師: 每 10 秒召喚 6 隻小怪並丟出對手封印干擾
+      if (e.kind === 'summoner') {
+        e.skillTimer -= dt;
+        if (e.skillTimer <= 0) {
+          e.skillTimer = 10.0;
+          addRing(e.x, e.y, 85, '#cc5de8', 0.42, 'ring', 3.5);
+          for (let sm = 0; sm < 6; sm++) {
+            spawnEnemy(e.side, false, false, sm % 2 === 0 ? 'wind' : 'fire', {
+              x: Math.max(28, Math.min(W - 28, e.x + (Math.random() - 0.5) * 90)),
+              y: e.y + (e.side === 'player' ? 14 : -14)
+            });
+          }
+          if (e.side === 'player') {
+            showSkillBanner('👹 災厄召喚師召喚魔軍!', '#cc5de8');
+            spawnRivalInkBlot();
+          }
+        }
+      }
+
       const wallY = e.side === 'player' ? (H - 88) : 88;
+      const stopY = e.kind === 'shaman' ? (e.side === 'player' ? (splitY + (H - 88 - splitY) * 0.52) : (splitY * 0.48)) : wallY;
       if (e.side === 'player') {
-        if (e.y < wallY) { e.y = Math.min(wallY, e.y + moveSpd * dt); e.attacking = false; }
-        else {
+        if (e.y < stopY) { e.y = Math.min(stopY, e.y + moveSpd * dt); e.attacking = false; }
+        else if (e.kind === 'shaman') { e.attacking = false; }
+        else if (e.kind === 'bomber') {
+          // 自爆炎魔: 撞牆自爆造成 3 倍巨傷並加速周圍小怪
+          const boomDmg = Math.round(e.dmg * 3 * (e.weaken > 0 ? 0.65 : 1.0));
+          p.wallHp = Math.max(0, p.wallHp - boomDmg);
+          triggerShake(5.5, 0.25);
+          addRing(e.x, H - 88, 72, '#ff5722', 0.36, 'ring', 4);
+          spawnBurst(e.x, H - 88, 16, '#ff922b', 135, 4, 0.42, 'circle', 'player');
+          addDmgText(e.x, H - 102, `💥自爆-${boomDmg}!`, '#ff6b6b', 3);
+          battle.enemies.forEach(ally => {
+            if (ally.side === 'player' && ally !== e && Math.hypot(ally.x - e.x, ally.y - e.y) <= 110) ally.hasteBuff = 3.5;
+          });
+          battle.enemies.splice(j, 1); continue;
+        } else {
           e.attacking = true; e.atkTimer -= dt;
           if (e.atkTimer <= 0) {
             e.atkTimer = 1.2;
@@ -2259,10 +2437,11 @@
       ctx.restore();
     }
 
-    // 繪製怪物 (帶受擊閃白高光 + 微幅縮放後仰)
+    // 繪製怪物 (12 種怪物專屬視覺識別 + 受擊閃白高光 + 護盾/光環)
     for (const e of battle.enemies) {
-      const sp = IMAGES[e.isBoss ? 'mob_boss' : ('mob_' + e.elem)];
-      const sz = e.isBoss ? 58 : 38;
+      const spKey = (e.kind === 'golem' || e.kind === 'summoner' || e.isBoss) ? 'mob_boss' : ('mob_' + e.elem);
+      const sp = IMAGES[spKey];
+      const sz = e.kind === 'summoner' ? 66 : (e.isBoss ? 58 : (e.kind === 'golem' ? 50 : (e.kind === 'mini_wind' ? 26 : 38)));
       const jitterX = e.attacking ? (Math.sin(battle.time * 24) * 2.5) : 0;
       const scaleX = 1 + e.hitBounce * 0.14;
       const scaleY = 1 - e.hitBounce * 0.12;
@@ -2273,11 +2452,31 @@
         ctx.beginPath(); ctx.arc(e.x, e.y, e.radius + 4, 0, Math.PI * 2); ctx.fill();
       }
 
+      // 新怪物專屬底層光環
+      if (e.kind === 'shaman') {
+        ctx.strokeStyle = 'rgba(105, 219, 124, 0.85)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(e.x, e.y, e.radius + 7, 0, Math.PI * 2); ctx.stroke();
+      } else if (e.kind === 'bomber') {
+        ctx.fillStyle = `rgba(255, 87, 34, ${0.35 + Math.abs(Math.sin(battle.time * 14)) * 0.45})`;
+        ctx.beginPath(); ctx.arc(e.x, e.y, e.radius + 5, 0, Math.PI * 2); ctx.fill();
+      } else if (e.kind === 'summoner') {
+        for (let rIdx = 0; rIdx < 3; rIdx++) {
+          const ra = battle.time * 3.2 + rIdx * (Math.PI * 2 / 3);
+          ctx.fillStyle = '#ffd43b';
+          ctx.beginPath(); ctx.arc(e.x + Math.cos(ra) * 36, e.y + Math.sin(ra) * 36, 4.5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+
       ctx.save();
+      if (e.stealth > 0) ctx.globalAlpha = 0.32;
       ctx.translate(e.x + jitterX, e.y + knockY);
       ctx.scale(scaleX, scaleY);
       if (sp && sp.complete && sp.naturalWidth > 0) ctx.drawImage(sp, -sz / 2, -sz / 2, sz, sz);
       else { ctx.beginPath(); ctx.arc(0, 0, e.radius, 0, Math.PI * 2); ctx.fillStyle = '#868e96'; ctx.fill(); }
+      if (e.kind === 'golem') {
+        ctx.strokeStyle = '#495057'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, 0, e.radius, 0, Math.PI * 2); ctx.stroke();
+      }
 
       // 受擊閃白高光覆蓋 (全平台 WebView 相容, 零卡頓)
       if (e.hitFlash > 0) {
@@ -2313,10 +2512,19 @@
         ctx.fillText('▼', e.x + e.radius + 4, e.y - 4);
       }
 
+      if (e.shield > 0) {
+        ctx.strokeStyle = '#74c0fc'; ctx.lineWidth = 2.4;
+        ctx.fillStyle = 'rgba(77, 171, 247, 0.22)';
+        ctx.beginPath(); ctx.arc(e.x, e.y, e.radius + 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
       const barW = e.isBoss ? 44 : 30;
       ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(e.x - barW / 2, e.y - sz / 2 - 7, barW, 4.5);
       ctx.fillStyle = e.freeze > 0 ? '#74c0fc' : (e.poison > 0 ? '#51cf66' : '#ff595e');
       ctx.fillRect(e.x - barW / 2, e.y - sz / 2 - 7, barW * Math.max(0, e.hp / e.maxHp), 4.5);
+      if (e.shield > 0 && e.maxShield > 0) {
+        ctx.fillStyle = '#4dabf7';
+        ctx.fillRect(e.x - barW / 2, e.y - sz / 2 - 11, barW * Math.max(0, e.shield / e.maxShield), 3);
+      }
     }
 
     // 繪製五系投射物 + 漸細拖尾 + 深色高對比外框
@@ -3036,7 +3244,7 @@
   function renderHome() {
     syncStamina();
     const pStats = calcPlayerStats();
-    const st = STAGES[selectedStageIdx], earned = save.stars[st.id] || 0;
+    const st = getStage(selectedStageId), earned = save.stars[st.id] || 0;
     const prevUnlocked = st.id === 1 || (save.stars[st.id - 1] || 0) >= 1;
     document.getElementById('homeStars').textContent = totalStars();
     document.getElementById('homePower').textContent = pStats.power;
@@ -3067,7 +3275,7 @@
 
   function launchBattle(mode = 'main') {
     ensureAudio(); syncStamina();
-    const st = STAGES[selectedStageIdx];
+    const st = getStage(selectedStageId);
     if (mode === 'main') {
       if (save.stamina < 5) {
         triggerRewardedAd('補充靈茶 +15', () => { save.stamina = Math.min(save.maxStamina, save.stamina + 15); persist(); renderHome(); });
@@ -3112,7 +3320,7 @@
 
   function sweepSelectedStage() {
     ensureAudio(); syncStamina();
-    const st = STAGES[selectedStageIdx];
+    const st = getStage(selectedStageId);
     if ((save.stars[st.id] || 0) < 1) return;
     if (save.stamina < 5) {
       triggerRewardedAd('補充靈茶 +15', () => { save.stamina = Math.min(save.maxStamina, save.stamina + 15); persist(); renderHome(); });
@@ -3219,8 +3427,16 @@
     }
   };
 
-  document.getElementById('prevStage').onclick = () => { selectedStageIdx = (selectedStageIdx - 1 + STAGES.length) % STAGES.length; renderHome(); };
-  document.getElementById('nextStage').onclick = () => { selectedStageIdx = (selectedStageIdx + 1) % STAGES.length; renderHome(); };
+  document.getElementById('prevStage').onclick = () => {
+    selectedStageId = Math.max(1, selectedStageId - 1);
+    renderHome();
+  };
+  document.getElementById('nextStage').onclick = () => {
+    const maxPreview = getMaxUnlockedStageId() + 1;
+    if (selectedStageId < maxPreview) selectedStageId++;
+    else showToast(`請先通關第 ${getMaxUnlockedStageId()} 關以解鎖後續無限關卡!`);
+    renderHome();
+  };
   document.getElementById('btnStartBattle').onclick = () => launchBattle('main');
   document.getElementById('btnSweepStage').onclick = sweepSelectedStage;
   document.getElementById('btnRefillStamina').onclick = () => { ensureAudio(); triggerRewardedAd('激勵補茶 +15', () => { save.stamina = Math.min(save.maxStamina, save.stamina + 15); persist(); renderHome(); }); };
@@ -3239,7 +3455,7 @@
       addRing(W * 0.5, H - 80, 230, '#4dabf7', 0.38, 'ring', 4.5);
       showSkillBanner('💨 緊急震退!', '#74c0fc');
       const minY = battle.mode === 'main' ? (splitY + 20) : 30;
-      battle.enemies.forEach(e => { if (e.side === 'player') { e.y = Math.max(minY, e.y - 145); e.attacking = false; e.freeze = Math.max(e.freeze, 1.8); } });
+      battle.enemies.forEach(e => { if (e.side === 'player') { if (e.kind !== 'golem') { e.y = Math.max(minY, e.y - 145); e.attacking = false; } if (e.shield <= 0) e.freeze = Math.max(e.freeze, 1.8); } });
     });
   };
   document.getElementById('btnOverview').onclick = () => {
