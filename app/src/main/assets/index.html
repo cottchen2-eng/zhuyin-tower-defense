@@ -142,6 +142,11 @@
   .player-avatar {
     width: 34px; height: 34px; border-radius: 8px; border: 2px solid #f2b84b; object-fit: cover;
   }
+  /* v4.0 音效開關 (主畫面頂部, 關閉時半透明) */
+  .audio-pill {
+    background: rgba(82, 64, 45, 0.95); color: #f7e7bc; border: 1.5px solid #d4b06a;
+    border-radius: 9px; padding: 4px 7px; font-size: 13px; cursor: pointer;
+  }
   .res-grid {
     display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end;
   }
@@ -420,6 +425,8 @@
       <button class="hud-btn" id="btnPause">⏸</button>
       <button class="hud-btn" id="btnSpeed">1.0x</button>
       <button class="hud-btn" id="btnSound">🔊</button>
+      <button class="hud-btn" id="btnBgm" title="背景音樂開關">🎵</button>
+      <button class="hud-btn" id="btnSfx" title="音效開關">💥</button>
       <button class="hud-btn" id="btnOverview">📜</button>
     </div>
     <div class="hud-pill">
@@ -451,6 +458,10 @@
         <div class="res-pill">📜 <span id="homeScrolls">3</span></div>
         <div class="res-pill">🪨 <span id="homeStones">10</span></div>
         <div class="res-pill" style="cursor:pointer;" id="btnRefillStamina">🍵 <span id="homeStamina">30/30</span><span class="reward-tag">+15</span></div>
+      </div>
+      <div style="display:flex; gap:4px; margin-left:4px;">
+        <button class="audio-pill" id="btnBgmHome" title="背景音樂開關">🎵</button>
+        <button class="audio-pill" id="btnSfxHome" title="音效開關">💥</button>
       </div>
     </div>
 
@@ -661,22 +672,226 @@
     const img = new Image(); img.src = src; IMAGES[key] = img;
   }
 
-  // ===== 3. Web Audio 音效 =====
+  // ===== 3. Web Audio 音效 + 背景音樂 (v4.0 音效系統) =====
+  // 全部即時合成, 不引用任何外部音檔 (WebView 離線可用)。
+  // 音量架構: 總開關 soundOn(主) → 音效 sfxGain(0.8) / 音樂 bgmGain(0.35), 音樂與音效可各自開關並存入存檔。
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  let audioCtx = null, soundOn = true;
+  let audioCtx = null, soundOn = true, bgmOn = true, sfxOn = true;
+  const SFX_VOL = 0.8, BGM_VOL = 0.35;
+  let sfxGain = null, noiseBuf = null;
+  const sfxLast = {}; let sfxVoices = 0; const SFX_MAX_VOICES = 24;
+  const midiFreq = m => 440 * Math.pow(2, (m - 69) / 12);
   function ensureAudio() {
-    if (!audioCtx && AudioCtx) audioCtx = new AudioCtx();
+    if (!audioCtx && AudioCtx) {
+      audioCtx = new AudioCtx();
+      sfxGain = audioCtx.createGain(); sfxGain.gain.value = SFX_VOL; sfxGain.connect(audioCtx.destination);
+      BGM.gain = audioCtx.createGain(); BGM.gain.gain.value = 0; BGM.gain.connect(audioCtx.destination);
+    }
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(()=>{});
+    maybeStartBgm();
   }
-  function playTone(freq, type = 'sine', duration = 0.14, vol = 0.08) {
-    if (!soundOn || !audioCtx) return;
+  function getNoiseBuf() {
+    if (noiseBuf) return noiseBuf;
+    const len = audioCtx.sampleRate;
+    noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return noiseBuf;
+  }
+  // 單音合成 (帶 attack + 衰減包絡, 避免爆音); when 為相對現在的延遲秒數
+  function sfxTone(o) {
+    if (!audioCtx || sfxVoices >= SFX_MAX_VOICES) return;
+    const t0 = audioCtx.currentTime + (o.when || 0), dur = o.dur || 0.15;
     const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
-    osc.type = type; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
-    osc.connect(gain); gain.connect(audioCtx.destination);
-    osc.start(); osc.stop(audioCtx.currentTime + duration);
+    osc.type = o.type || 'sine';
+    osc.frequency.setValueAtTime(o.f || 440, t0);
+    if (o.f2) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.f2), t0 + dur);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(o.vol || 0.12, t0 + (o.attack || 0.006));
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    osc.connect(gain); gain.connect(sfxGain || audioCtx.destination);
+    sfxVoices++; setTimeout(() => { sfxVoices = Math.max(0, sfxVoices - 1); }, (dur + (o.when || 0)) * 1000 + 60);
+    osc.start(t0); osc.stop(t0 + dur + 0.05);
   }
+  // 噪音合成 (鼓、爆裂、毛筆掃過都用它); type 為濾波器種類, f/f2 為濾波截止頻率滑動
+  function sfxNoise(o) {
+    if (!audioCtx || sfxVoices >= SFX_MAX_VOICES) return;
+    const t0 = audioCtx.currentTime + (o.when || 0), dur = o.dur || 0.15;
+    const src = audioCtx.createBufferSource(); src.buffer = getNoiseBuf(); src.loop = true;
+    const flt = audioCtx.createBiquadFilter(); flt.type = o.type || 'lowpass';
+    flt.frequency.setValueAtTime(o.f || 1000, t0);
+    if (o.f2) flt.frequency.exponentialRampToValueAtTime(Math.max(40, o.f2), t0 + dur);
+    flt.Q.value = o.Q || 0.8;
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(o.vol || 0.12, t0 + (o.attack || 0.006));
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    src.connect(flt); flt.connect(gain); gain.connect(sfxGain || audioCtx.destination);
+    sfxVoices++; setTimeout(() => { sfxVoices = Math.max(0, sfxVoices - 1); }, (dur + (o.when || 0)) * 1000 + 60);
+    src.start(t0); src.stop(t0 + dur + 0.05);
+  }
+  // 舊版相容: 既有各處的 playTone 呼叫保留, 改走音效總線並受 sfxOn 控制
+  function playTone(freq, type = 'sine', duration = 0.14, vol = 0.08) {
+    if (!soundOn || !sfxOn || !audioCtx) return;
+    sfxTone({ f: freq, type, dur: duration, vol });
+  }
+  // ---- SFX 節流表 (同一音效最短間隔 ms, 避免箭雨 / 持續傷害時爆音) ----
+  const SFX_THROTTLE = { shoot: 50, hit: 70, wallHit: 120, skill_thunder: 60, skill_fire: 60, skill_ice: 60, skill_poison: 60, coin: 200 };
+  function playSfx(name, opts) {
+    opts = opts || {};
+    if (!soundOn || !sfxOn || !audioCtx) return;
+    const th = SFX_THROTTLE[name] || 0;
+    if (th) {
+      const now = performance.now();
+      if (sfxLast[name] && now - sfxLast[name] < th) return;
+      sfxLast[name] = now;
+    }
+    switch (name) {
+      case 'shoot': sfxTone({ f: 980, f2: 520, type: 'square', dur: 0.07, vol: 0.09 }); break;
+      case 'hit': sfxTone({ f: 300, f2: 170, type: 'triangle', dur: 0.06, vol: 0.11 }); sfxNoise({ dur: 0.04, vol: 0.07, type: 'highpass', f: 2500 }); break;
+      case 'die': sfxTone({ f: 340, f2: 55, type: 'sawtooth', dur: 0.32, vol: 0.2 }); sfxNoise({ dur: 0.22, vol: 0.14, type: 'lowpass', f: 900 }); break;
+      case 'bossDie': sfxTone({ f: 220, f2: 32, type: 'sawtooth', dur: 0.7, vol: 0.28 }); sfxNoise({ dur: 0.5, vol: 0.22, type: 'lowpass', f: 600 }); sfxTone({ f: 70, f2: 30, type: 'sine', dur: 0.6, vol: 0.28 }); break;
+      case 'wallHit': sfxTone({ f: 95, f2: 42, type: 'sine', dur: 0.22, vol: 0.28 }); sfxNoise({ dur: 0.12, vol: 0.11, type: 'lowpass', f: 500 }); break;
+      case 'boom': sfxNoise({ dur: 0.4, vol: 0.28, type: 'lowpass', f: 1200, f2: 200 }); sfxTone({ f: 140, f2: 35, type: 'sine', dur: 0.45, vol: 0.3 }); break;
+      case 'skill_thunder': sfxTone({ f: 1500, f2: 110, type: 'sawtooth', dur: 0.22, vol: 0.18 }); sfxNoise({ dur: 0.18, vol: 0.14, type: 'highpass', f: 3000 }); break;
+      case 'skill_fire': sfxNoise({ dur: 0.35, vol: 0.24, type: 'bandpass', f: 750, Q: 0.8 }); sfxTone({ f: 170, f2: 48, type: 'sine', dur: 0.35, vol: 0.26 }); break;
+      case 'skill_ice': [880, 1174.7, 1568].forEach((f, i) => sfxTone({ f, type: 'triangle', dur: 0.16, vol: 0.13, when: i * 0.05 })); sfxNoise({ dur: 0.2, vol: 0.07, type: 'highpass', f: 5000 }); break;
+      case 'skill_poison': [320, 260, 210].forEach((f, i) => sfxTone({ f, f2: f * 0.6, type: 'sine', dur: 0.12, vol: 0.13, when: i * 0.07 })); break;
+      case 'skill_basic': sfxTone({ f: 1200, f2: 700, type: 'triangle', dur: 0.08, vol: 0.11 }); break;
+      case 'draw': sfxNoise({ dur: 0.4, vol: 0.15, type: 'bandpass', f: 500, f2: 2200, Q: 1.2 }); break;
+      case 'resonance': [523.25, 659.25, 784, 1046.5].forEach((f, i) => sfxTone({ f, type: 'triangle', dur: 0.22, vol: 0.15, when: i * 0.06 })); break;
+      case 'unity': [523.25, 587.33, 659.25, 784, 880, 1046.5].forEach((f, i) => sfxTone({ f, type: 'sine', dur: 0.3, vol: 0.13, when: i * 0.05 })); sfxNoise({ dur: 0.5, vol: 0.05, type: 'highpass', f: 6000 }); break;
+      case 'levelup': [523.25, 659.25, 784, 1046.5].forEach((f, i) => sfxTone({ f, type: 'triangle', dur: 0.18, vol: 0.14, when: i * 0.07 })); break;
+      case 'draft': [659.25, 784].forEach((f, i) => sfxTone({ f, type: 'triangle', dur: 0.14, vol: 0.11, when: i * 0.06 })); break;
+      case 'win': [523.25, 659.25, 784, 1046.5].forEach((f, i) => sfxTone({ f, type: 'triangle', dur: 0.28, vol: 0.17, when: i * 0.12 })); break;
+      case 'lose': [392, 329.63, 261.63, 196].forEach((f, i) => sfxTone({ f, type: 'sawtooth', dur: 0.3, vol: 0.13, when: i * 0.14 })); break;
+      case 'coin': sfxTone({ f: 1318.5, type: 'sine', dur: 0.09, vol: 0.13 }); sfxTone({ f: 1760, type: 'sine', dur: 0.16, vol: 0.13, when: 0.07 }); break;
+      case 'click': sfxTone({ f: 1000, f2: 700, type: 'square', dur: 0.04, vol: 0.07 }); break;
+    }
+  }
+  function playSkillSfx(elem) { playSfx('skill_' + elem); }
+
+  // ---- BGM: 五聲音階程序化編曲, lookahead 排程器循環播放 ----
+  // 三種曲風共用 C 宮五聲音階 (C D E G A) 素材, 速度 / 配器不同。
+  // home: 80 BPM 旋律(triangle)+低音長音(sine), 無鼓; battle: 132 BPM + 貝斯八分音 + 鼓;
+  // boss: 150 BPM, 更密的鼓 + 經過音 F#(66) 增加緊張感。
+  // 旋律/低音皆為 64 步 (4 小節 x 16 步), 0 = 休止; 鼓組為 16 步內的步數表。
+  const BGM_MODES = {
+    home: { bpm: 80, drums: null,
+      melody: [72,0,0,76, 0,79,0,76, 74,0,0,72, 0,0,69,0, 72,0,0,76, 0,79,0,76, 74,0,0,72, 0,0,69,0, 72,0,0,74, 0,76,0,79, 81,0,79,76, 74,0,0,0, 72,0,76,0, 79,0,0,0, 76,0,74,72, 69,0,0,0],
+      bass:   [48,0,0,0, 0,0,0,0, 55,0,0,0, 0,0,0,0, 45,0,0,0, 0,0,0,0, 52,0,0,0, 0,0,0,0, 48,0,0,0, 0,0,0,0, 55,0,0,0, 0,0,0,0, 43,0,0,0, 0,0,0,0, 50,0,0,0, 0,0,0,0] },
+    battle: { bpm: 132, drums: { kick: [0, 4, 8, 12], snare: [4, 12], hat: [2, 6, 10, 14] },
+      melody: [72,76,79,76, 81,79,76,74, 72,74,76,79, 76,74,72,0, 72,76,79,76, 81,79,81,79, 76,74,76,72, 74,0,72,0, 69,72,74,76, 79,76,74,72, 74,76,79,81, 79,76,74,72, 72,0,0,0, 69,0,0,0, 72,0,0,0, 0,0,0,0],
+      bass:   [36,0,36,0, 36,0,43,0, 36,0,36,0, 36,0,41,0, 33,0,33,0, 33,0,40,0, 33,0,33,0, 33,0,38,0, 31,0,31,0, 31,0,38,0, 36,0,36,0, 36,0,43,0, 36,0,36,0, 36,0,43,0, 36,0,36,0, 36,0,36,0] },
+    boss: { bpm: 150, drums: { kick: [0, 3, 6, 8, 11, 14], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
+      melody: [72,0,76,66, 79,0,76,74, 72,76,79,81, 79,76,74,66, 72,0,76,79, 81,79,76,74, 72,74,76,79, 81,0,79,76, 74,76,79,81, 84,81,79,76, 74,72,74,76, 79,0,76,0, 72,0,0,0, 69,0,0,0, 66,0,72,0, 0,0,0,0],
+      bass:   [36,0,36,36, 0,36,0,36, 36,0,36,36, 0,36,0,36, 33,0,33,33, 0,33,0,33, 31,0,31,31, 0,31,0,31, 36,0,36,36, 0,36,0,36, 36,0,36,36, 0,36,0,36, 36,0,36,36, 0,36,0,36, 36,0,36,36, 0,36,0,36] }
+  };
+  const BGM = { mode: 'home', targetMode: 'home', step: 0, nextTime: 0, timer: null, gain: null, switching: false, ducked: false };
+  function bgmStepDur(mode) { return 60 / BGM_MODES[mode].bpm / 4; }
+  function bgmTone(midi, type, dur, vol, t) {
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(midiFreq(midi), t);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(vol, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(gain); gain.connect(BGM.gain);
+    osc.start(t); osc.stop(t + dur + 0.05);
+  }
+  function bgmKick(t) {
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = 'sine'; osc.frequency.setValueAtTime(150, t);
+    osc.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    gain.gain.setValueAtTime(0.9, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+    osc.connect(gain); gain.connect(BGM.gain);
+    osc.start(t); osc.stop(t + 0.16);
+  }
+  function bgmHat(t) {
+    const src = audioCtx.createBufferSource(); src.buffer = getNoiseBuf();
+    const flt = audioCtx.createBiquadFilter(); flt.type = 'highpass'; flt.frequency.value = 7000;
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.16, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+    src.connect(flt); flt.connect(gain); gain.connect(BGM.gain);
+    src.start(t); src.stop(t + 0.06);
+  }
+  function bgmSnare(t) {
+    const src = audioCtx.createBufferSource(); src.buffer = getNoiseBuf();
+    const flt = audioCtx.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = 1800; flt.Q.value = 1;
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.38, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    src.connect(flt); flt.connect(gain); gain.connect(BGM.gain);
+    src.start(t); src.stop(t + 0.14);
+    bgmTone(69, 'triangle', 0.08, 0.2, t);
+  }
+  function bgmScheduleStep(step, t) {
+    const m = BGM_MODES[BGM.mode], sd = bgmStepDur(BGM.mode);
+    const mel = m.melody[step]; if (mel) bgmTone(mel, 'triangle', sd * 0.92, 0.5, t);
+    const bs = m.bass[step]; if (bs) bgmTone(bs, 'sine', sd * 1.8, 0.55, t);
+    if (m.drums) {
+      const s16 = step % 16;
+      if (m.drums.kick.includes(s16)) bgmKick(t);
+      if (m.drums.snare.includes(s16)) bgmSnare(t);
+      if (m.drums.hat.includes(s16)) bgmHat(t);
+    }
+  }
+  function bgmTick() {
+    if (!audioCtx || !BGM.timer) return;
+    const ahead = audioCtx.currentTime + 0.18;
+    while (BGM.nextTime < ahead) {
+      bgmScheduleStep(BGM.step, BGM.nextTime);
+      BGM.step = (BGM.step + 1) % 64;
+      BGM.nextTime += bgmStepDur(BGM.mode);
+    }
+  }
+  function bgmTargetVol() { return (soundOn && bgmOn) ? BGM_VOL * (BGM.ducked ? 0.35 : 1) : 0; }
+  function startBgm(mode) {
+    if (!audioCtx || !soundOn || !bgmOn) { BGM.mode = mode; return; }
+    if (BGM.timer) clearInterval(BGM.timer);
+    BGM.mode = mode; BGM.targetMode = mode; BGM.step = 0;
+    BGM.nextTime = audioCtx.currentTime + 0.08;
+    BGM.gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+    BGM.gain.gain.linearRampToValueAtTime(bgmTargetVol(), audioCtx.currentTime + 0.5);
+    BGM.timer = setInterval(bgmTick, 100);
+  }
+  function stopBgm() {
+    if (BGM.timer) { clearInterval(BGM.timer); BGM.timer = null; }
+    if (BGM.gain && audioCtx) BGM.gain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
+  }
+  function maybeStartBgm() {
+    if (audioCtx && soundOn && bgmOn && !BGM.timer) startBgm(BGM.targetMode || BGM.mode || 'home');
+  }
+  // 切換曲風: 先 0.45 秒淡出再以新曲風淡入, 避免爆音; 切換中重複呼叫只記住最新目標
+  function setBgmMode(mode) {
+    BGM.targetMode = mode;
+    if (mode === BGM.mode && BGM.timer) return;
+    if (!audioCtx || !soundOn || !bgmOn) { BGM.mode = mode; return; }
+    if (BGM.switching) return;
+    BGM.switching = true;
+    BGM.gain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
+    setTimeout(() => { BGM.switching = false; startBgm(BGM.targetMode); }, 450);
+  }
+  function setBgmDucked(on) {
+    if (BGM.ducked === on) return;
+    BGM.ducked = on;
+    if (BGM.gain && audioCtx) BGM.gain.gain.setTargetAtTime(bgmTargetVol(), audioCtx.currentTime, 0.1);
+  }
+  function applyAudioState() {
+    if (!audioCtx) return;
+    if (!soundOn || !bgmOn) stopBgm();
+    else maybeStartBgm();
+    if (sfxGain) sfxGain.gain.value = SFX_VOL;
+  }
+  function syncAudioButtons() {
+    const setBtn = (id, on, icon) => { const el = document.getElementById(id); if (el) { el.textContent = icon; el.style.opacity = on ? 1 : 0.4; } };
+    const snd = document.getElementById('btnSound'); if (snd) { snd.textContent = soundOn ? '🔊' : '🔇'; snd.style.opacity = 1; }
+    setBtn('btnBgm', bgmOn, '🎵'); setBtn('btnSfx', sfxOn, '💥');
+    setBtn('btnBgmHome', bgmOn, '🎵'); setBtn('btnSfxHome', sfxOn, '💥');
+  }
+  function toggleBgm() { ensureAudio(); bgmOn = !bgmOn; save.bgmOn = bgmOn; persist(); syncAudioButtons(); applyAudioState(); playSfx('click'); }
+  function toggleSfx() { ensureAudio(); sfxOn = !sfxOn; save.sfxOn = sfxOn; persist(); syncAudioButtons(); if (sfxOn) playSfx('click'); }
 
   // ===== 4. 五系 1~4 階法術資料庫 =====
   const ELEM_INFO = {
@@ -840,12 +1055,16 @@
     stoneArray: { thunder: 0, ice: 0, fire: 0, poison: 0, wall: 0 },
     pityNormal: 0, pityHigh: 0, freeChestClaimed: false,
     endlessBest: 0, endlessTries: 5,
-    bossBestDmg: 0, bossTries: 2, bossBuyCount: 0
+    bossBestDmg: 0, bossTries: 2, bossBuyCount: 0,
+    soundOn: true, bgmOn: true, sfxOn: true
   };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) save = { ...save, ...JSON.parse(raw) };
   } catch (e) {}
+  // v4.0 音效設定: 舊存檔沒有這三個欄位時預設全開, 不清存檔
+  soundOn = save.soundOn !== false; bgmOn = save.bgmOn !== false; sfxOn = save.sfxOn !== false;
+  save.soundOn = soundOn; save.bgmOn = bgmOn; save.sfxOn = sfxOn;
   // 自動補齊 v3.1 普攻四大分支並移除舊 basic_1
   save.unlockedSpells = save.unlockedSpells.filter(id => id !== 'basic_1');
   ['basic_multi', 'basic_pierce', 'basic_split', 'basic_burst'].forEach(id => {
@@ -990,6 +1209,7 @@
     if (isSkill && elem === 'thunder' && wasBurning && e.side === 'player' && battle.resonance && battle.resonance.overload) {
       triggerOverload(e, finalDmg);
     }
+    if (e.side === 'player') playSfx('hit'); // v4.0: 受擊音 (節流 70ms, 持續傷害不爆音)
     e.hitFlash = 0.095;
     e.hitBounce = 1.0;
     if (e.side === 'player') {
@@ -1150,6 +1370,7 @@
   // v4.0 雷火超載: 以命中怪為中心, 半徑內所有同側敵怪受 65% 真傷; 非首領/非 golem 微幅擊退 12px
   function triggerOverload(center, baseDmg) {
     if (!battle) return;
+    playSfx('resonance'); // v4.0: 雷火超載共鳴 chime
     const trueDmg = Math.max(1, Math.round(baseDmg * RESONANCE_OVERLOAD_PCT));
     const minY = battle.mode === 'main' ? (splitY + 2) : 2;
     spawnBurst(center.x, center.y, 14, '#e599f7', 130, 3.4, 0.4, 'spark', center.side);
@@ -1178,6 +1399,7 @@
   // v4.0 五行歸一: 每 12 秒主角自動釋放五彩靈氣波, 橫掃玩家半場所有敵怪
   function triggerUnityWave() {
     if (!battle) return;
+    playSfx('unity'); // v4.0: 五行歸一靈氣波上行琶音
     const p = battle.player;
     const dmg = Math.max(RESONANCE_UNITY_WAVE_DMG, Math.round(p.atk * p.dmgMult * 3));
     showSkillBanner('🌈 五行歸一 · 五彩靈氣波!', '#e599f7');
@@ -1292,7 +1514,7 @@
         <div class="draft-desc">${sp.evos[nextLv - 1]}</div>
       `;
       card.onclick = () => {
-        ensureAudio(); playTone(523.25, 'triangle', 0.14, 0.1);
+        ensureAudio(); playTone(523.25, 'triangle', 0.14, 0.1); playSfx('draft'); // v4.0: 三選一選擇音
         applySpellDraft(sp, nextLv);
         closeModal();
         battle.pendingDrafts--;
@@ -1329,6 +1551,7 @@
         else if (nextLv === 4) { p.atkInterval = Math.max(0.28, p.atkInterval * 0.82); }
       }
       computeResonance(); // v4.0: 普攻分支升級也可能觸發萬箭附魔 / 不影響其他共鳴, 重新判定
+      playSfx('skill_basic'); // v4.0: 普攻分支強化高音
       return;
     }
     computeResonance(); // v4.0: 先依新法術重算共鳴, 再算冷卻 (五行歸一啟用時冷卻 x0.8)
@@ -1369,6 +1592,7 @@
     const speed = isLv4 ? 450 : 400;
     if (side === 'player') battle.player.recoil = 6.5;
     else battle.rival.recoil = -6.0;
+    if (side === 'player') playSfx('shoot'); // v4.0: 普攻射箭音 (節流 50ms)
 
     // v4.0 元素共鳴: 萬箭附魔 - 玩家普攻箭矢隨機附帶一種元素色澤 (命中時 25% 機率觸發該元素效果)
     const arrowEnchantOn = side === 'player' && battle.resonance && battle.resonance.arrowEnchant;
@@ -1401,6 +1625,7 @@
 
     const elemColor = ELEM_INFO[sp.elem].color;
     addCastCircle(elemColor);
+    playSkillSfx(sp.elem); // v4.0: 四系技能各一種音色 (雷 zap / 火爆裂 / 冰琶音 / 毒氣泡)
     p.recoil = 7.5;
     if (sp.tier >= 2) showSkillBanner(`${sp.icon} ${sp.name}!`, elemColor);
 
@@ -1748,6 +1973,11 @@
       battle.unityTimer -= dt;
       if (battle.unityTimer <= 0) { battle.unityTimer = RESONANCE_UNITY_WAVE_INTERVAL; triggerUnityWave(); }
     }
+
+    // v4.0 BGM: Boss 模式 / 主線第 15 波 / 場上有分鐘首領時切緊張版, 其餘戰鬥版
+    if (battle.mode === 'boss' || (battle.mode === 'main' && battle.wave >= battle.maxWaves)
+      || battle.enemies.some(e => e.isMinuteBoss && e.hp > 0)) setBgmMode('boss');
+    else setBgmMode('battle');
 
     // 環境氛圍微粒: 中央裂隙紫金能量飄散 + 微風落葉
     battle.ambientTimer -= dt;
@@ -2287,6 +2517,7 @@
 
       if (e.hp <= 0) {
         spawnDeathBurst(e);
+        if (e.side === 'player') playSfx(e.isBoss ? 'bossDie' : 'die'); // v4.0: 死亡音 (首領低沉爆裂)
         // 疾風分裂蟲: 死亡分裂出 2 隻迷你風蟲
         if (e.kind === 'splitter') {
           for (let spI = -1; spI <= 1; spI += 2) {
@@ -2331,6 +2562,7 @@
             battle.exp -= battle.nextExp; battle.level++;
             battle.nextExp = Math.round(battle.nextExp * 1.28);
             battle.pendingDrafts++;
+            playSfx('levelup'); // v4.0: 升級上行琶音 (三選一彈出時, 見 openDraftModal)
           }
         }
         battle.enemies.splice(j, 1); continue;
@@ -2390,6 +2622,7 @@
           addRing(e.x, H - 88, 72, '#ff5722', 0.36, 'ring', 4);
           spawnBurst(e.x, H - 88, 16, '#ff922b', 135, 4, 0.42, 'circle', 'player');
           addDmgText(e.x, H - 102, `💥自爆-${boomDmg}!`, '#ff6b6b', 3);
+          playSfx('boom'); // v4.0: 自爆炎魔撞牆巨響
           battle.enemies.forEach(ally => {
             if (ally.side === 'player' && ally !== e && Math.hypot(ally.x - e.x, ally.y - e.y) <= 110) ally.hasteBuff = 3.5;
           });
@@ -2400,6 +2633,7 @@
             e.atkTimer = 1.2;
             const atkDmg = Math.round(e.dmg * (e.weaken > 0 ? 0.65 : 1.0));
             p.wallHp = Math.max(0, p.wallHp - atkDmg);
+            playSfx('wallHit'); // v4.0: 怪物攻擊城牆低沉 thud (節流 120ms)
             addDmgText(e.x, H - 96, `-${atkDmg}`, '#ff6b6b', 2);
           }
         }
@@ -2964,7 +3198,7 @@
 
   function triggerPlayerPrank(effList, dataUrl) {
     if (!battle || battle.ended) return;
-    playTone(580, 'triangle', 0.18, 0.09);
+    playTone(580, 'triangle', 0.18, 0.09); playSfx('draw'); // v4.0: 畫符毛筆 swoosh
     addCastCircle('#ffd43b');
     battle.player.recoil = 7;
 
@@ -3087,6 +3321,7 @@
 
   function finishBattle(playerWon) {
     battle.ended = true; battle.paused = true;
+    setBgmMode('home'); // v4.0: 結算回主畫面曲風
     hideMapScroll();
     document.getElementById('actionDock').style.display = 'none';
     document.getElementById('prankLayer').innerHTML = '';
@@ -3098,8 +3333,8 @@
       if (starsEarned > (save.stars[battle.stage.id] || 0)) save.stars[battle.stage.id] = starsEarned;
       const sec = Math.floor(battle.time);
       if (!save.bestTimes[battle.stage.id] || sec < save.bestTimes[battle.stage.id]) save.bestTimes[battle.stage.id] = sec;
-      playTone(784, 'triangle', 0.25, 0.12);
-    } else playTone(196, 'sawtooth', 0.3, 0.1);
+      playSfx('win'); playSfx('coin'); // v4.0: 勝利 fanfare + 金幣叮噹
+    } else playSfx('lose'); // v4.0: 失敗低沉下行
 
     let baseGold = 30, scrollGain = 1, stoneGain = 0, titleHtml = '', subHtml = '';
     if (battle.mode === 'endless') {
@@ -3466,6 +3701,7 @@
     hideMapScroll();
 
     battle = createBattleState(st, mode);
+    setBgmMode(mode === 'boss' ? 'boss' : 'battle'); // v4.0: 開戰切戰鬥曲 (Boss 模式直接緊張版)
     computeResonance(); // v4.0: 開局先算一次共鳴 (初始皆未啟用, 顯示灰色圖騰)
     renderSkillSlots();
 
@@ -3505,6 +3741,7 @@
 
   function exitToHome() {
     battle = null;
+    setBgmMode('home'); // v4.0: 回主畫面切回平靜曲風
     hideMapScroll();
     document.getElementById('prankLayer').innerHTML = '';
     document.getElementById('skillBannerLayer').innerHTML = '';
@@ -3610,8 +3847,12 @@
   document.getElementById('btnSweepStage').onclick = sweepSelectedStage;
   document.getElementById('btnRefillStamina').onclick = () => { ensureAudio(); triggerRewardedAd('激勵補茶 +15', () => { save.stamina = Math.min(save.maxStamina, save.stamina + 15); persist(); renderHome(); }); };
   document.getElementById('btnSpeed').onclick = () => { if (!battle) return; battle.speed = battle.speed === 1.0 ? 1.5 : (battle.speed === 1.5 ? 0.7 : 1.0); document.getElementById('btnSpeed').textContent = battle.speed.toFixed(1) + 'x'; };
-  document.getElementById('btnPause').onclick = () => { if (!battle || battle.ended) return; battle.paused = !battle.paused; document.getElementById('btnPause').textContent = battle.paused ? '▶' : '⏸'; };
-  document.getElementById('btnSound').onclick = () => { soundOn = !soundOn; document.getElementById('btnSound').textContent = soundOn ? '🔊' : '🔇'; };
+  document.getElementById('btnPause').onclick = () => { if (!battle || battle.ended) return; battle.paused = !battle.paused; document.getElementById('btnPause').textContent = battle.paused ? '▶' : '⏸'; setBgmDucked(battle.paused); }; // v4.0: 暫停時 BGM 音量減至 35%
+  document.getElementById('btnSound').onclick = () => { ensureAudio(); soundOn = !soundOn; save.soundOn = soundOn; persist(); syncAudioButtons(); applyAudioState(); playSfx('click'); }; // v4.0: 總開關 (存檔)
+  document.getElementById('btnBgm').onclick = toggleBgm;
+  document.getElementById('btnSfx').onclick = toggleSfx;
+  document.getElementById('btnBgmHome').onclick = toggleBgm;
+  document.getElementById('btnSfxHome').onclick = toggleSfx;
   document.getElementById('btnExit').onclick = openExitConfirmModal;
   document.getElementById('btnKnockback').onclick = () => {
     if (!battle || battle.knockbacksLeft <= 0) return;
@@ -3651,6 +3892,7 @@
     drawScene();
     requestAnimationFrame(loop);
   }
+  syncAudioButtons(); // v4.0: 還原存檔裡的音樂 / 音效開關顯示 (BGM 在第一次點按後才啟動)
   renderHome();
   requestAnimationFrame(loop);
 })();
