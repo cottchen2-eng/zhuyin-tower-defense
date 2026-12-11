@@ -754,14 +754,14 @@
   }
   // 舊版相容: 既有各處的 playTone 呼叫保留, 改走音效總線並受 sfxOn 控制
   function playTone(freq, type = 'sine', duration = 0.14, vol = 0.08) {
-    if (!soundOn || !sfxOn || !audioCtx) return;
+    if (!soundOn || !sfxOn || !audioCtx || document.hidden) return; // 切到背景時不再排新音效
     sfxTone({ f: freq, type, dur: duration, vol });
   }
   // ---- SFX 節流表 (同一音效最短間隔 ms, 避免箭雨 / 持續傷害時爆音) ----
   const SFX_THROTTLE = { shoot: 50, hit: 70, wallHit: 120, skill_thunder: 60, skill_fire: 60, skill_ice: 60, skill_poison: 60, coin: 200 };
   function playSfx(name, opts) {
     opts = opts || {};
-    if (!soundOn || !sfxOn || !audioCtx) return;
+    if (!soundOn || !sfxOn || !audioCtx || document.hidden) return; // 切到背景時不再排新音效
     const th = SFX_THROTTLE[name] || 0;
     if (th) {
       const now = performance.now();
@@ -870,7 +870,7 @@
   }
   function bgmTargetVol() { return (soundOn && bgmOn) ? BGM_VOL * (BGM.ducked ? 0.35 : 1) : 0; }
   function startBgm(mode) {
-    if (!audioCtx || !soundOn || !bgmOn) { BGM.mode = mode; return; }
+    if (!audioCtx || !soundOn || !bgmOn || document.hidden) { BGM.mode = mode; return; } // 切到背景時不啟動 BGM, 只記住目標曲風
     if (BGM.timer) clearInterval(BGM.timer);
     BGM.mode = mode; BGM.targetMode = mode; BGM.step = 0;
     BGM.nextTime = audioCtx.currentTime + 0.08;
@@ -883,7 +883,7 @@
     if (BGM.gain && audioCtx) BGM.gain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
   }
   function maybeStartBgm() {
-    if (audioCtx && soundOn && bgmOn && !BGM.timer) startBgm(BGM.targetMode || BGM.mode || 'home');
+    if (audioCtx && soundOn && bgmOn && !BGM.timer && !document.hidden) startBgm(BGM.targetMode || BGM.mode || 'home');
   }
   // 切換曲風: 先 0.45 秒淡出再以新曲風淡入, 避免爆音; 切換中重複呼叫只記住最新目標
   function setBgmMode(mode) {
@@ -900,6 +900,37 @@
     BGM.ducked = on;
     if (BGM.gain && audioCtx) BGM.gain.gain.setTargetAtTime(bgmTargetVol(), audioCtx.currentTime, 0.1);
   }
+  // ---- 切到背景 / 回到前景 (按 Home 回桌面音效停止) ----
+  // onAppBackground: 停 BGM 排程 + suspend AudioContext + 戰鬥暫停 (回來保持暫停, 手動繼續)
+  function onAppBackground() {
+    if (battle && !battle.ended) {
+      battle.paused = true;
+      const pb = document.getElementById('btnPause'); if (pb) pb.textContent = '▶';
+      setBgmDucked(true);
+    }
+    stopBgm();
+    if (audioCtx && audioCtx.state === 'running') audioCtx.suspend().catch(()=>{});
+  }
+  // onAppForeground: 只有在使用者互動過 (audioCtx 已建立) 才恢復聲音; 戰鬥中保持暫停, BGM 壓低播放, 等玩家手動繼續
+  function onAppForeground() {
+    if (!audioCtx) return; // 還沒互動過, 不自動啟動聲音 (瀏覽器自動播放限制)
+    audioCtx.resume().catch(()=>{});
+    if (battle && !battle.ended) {
+      setBgmMode(battle.mode === 'boss' ? 'boss' : 'battle');
+      setBgmDucked(true);
+    } else {
+      setBgmDucked(false);
+      maybeStartBgm(); // 主畫面: 恢復 home 曲 (BGM.targetMode 由 exitToHome/finishBattle 維護)
+    }
+  }
+  // MainActivity onPause/onResume 會透過 evaluateJavascript 呼叫這兩個全域函數 (script 在 IIFE 內, 需掛到 window)
+  window.onAppBackground = onAppBackground;
+  window.onAppForeground = onAppForeground;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) onAppBackground();
+    else onAppForeground();
+  });
+  window.addEventListener('pagehide', onAppBackground);
   function applyAudioState() {
     if (!audioCtx) return;
     if (!soundOn || !bgmOn) stopBgm();
@@ -1155,7 +1186,8 @@
   window.addEventListener('resize', resizeCanvas);
   resizeCanvas();
 
-  let selectedStageId = 1, activeSpellFilter = 'thunder', battle = null, lastFrameTime = performance.now();
+  // 自動前往最新關卡: 進遊戲直接停在最高已通關+1 的關卡 (一關都沒過就是第 1 關); getMaxUnlockedStageId 依 save.stars 計算, save 已在上方載入
+  let selectedStageId = getMaxUnlockedStageId(), activeSpellFilter = 'thunder', battle = null, lastFrameTime = performance.now();
 
   // ===== VFX 粒子、受擊回饋、死亡爆散與傷害跳字分級 =====
   const MAX_PARTICLES = 320;
@@ -1183,6 +1215,8 @@
     spawnBurst(e.x, e.y, e.isBoss ? 22 : 10, elemCol, e.isBoss ? 160 : 115, e.isBoss ? 4.5 : 3.2, 0.45, shape, e.side);
     spawnBurst(e.x, e.y, e.isBoss ? 12 : 6, '#231c15', 95, 2.8, 0.4, 'circle', e.side);
     addRing(e.x, e.y, e.isBoss ? 52 : 26, elemCol, 0.28, 'ring', 2.5);
+    // 特效優化: 首領死亡加第二圈金色衝擊環 + 金色火花, 更有份量 (粒子總數仍受 MAX_PARTICLES 限制)
+    if (e.isBoss) { addRing(e.x, e.y, 88, '#ffd43b', 0.5, 'ring', 4); spawnBurst(e.x, e.y, 12, '#ffd43b', 150, 4, 0.5, 'spark', e.side); }
     // 經驗光點飛向底部主角
     if (e.side === 'player') {
       const orbCnt = e.isBoss ? 6 : 2;
@@ -1233,12 +1267,13 @@
       triggerOverload(e, finalDmg);
     }
     if (e.side === 'player') playSfx('hit'); // v4.0: 受擊音 (節流 70ms, 持續傷害不爆音)
-    e.hitFlash = 0.095;
+    e.hitFlash = 0.13; // 特效優化: 受擊閃白更明顯 (原 0.095, 繪製端透明度上限同步提高到 0.95)
     e.hitBounce = 1.0;
     if (e.side === 'player') {
       const col = isCrit ? '#ffd43b' : (isSkill ? (ELEM_INFO[elem]?.color || '#ffe066') : '#fff8e1');
       const tier = isCrit ? 3 : (isSkill ? 2 : 1);
       addDmgText(e.x + (Math.random() - 0.5) * 14, e.y - 14, isCrit ? `💥${finalDmg}!` : `-${finalDmg}`, col, tier);
+      if (isCrit) addRing(e.x, e.y, 34, '#ffd43b', 0.3, 'ring', 3); // 特效優化: 暴擊加金色衝擊環
     }
     return finalDmg;
   }
@@ -1454,7 +1489,7 @@
       level: 1, exp: 0, nextExp: 42,
       freeRefreshes: mode === 'boss' ? 5 : 2, rewardRefreshes: 2, knockbacksLeft: 1, superDrawLeft: 1,
       knockbackHoldTimer: 0, scrollSpawnTimer: 30, scrollActiveTimer: 0, rivalDrawTimer: 22,
-      shakeTimer: 0, shakeMag: 0, darkFlash: 0,
+      shakeTimer: 0, shakeMag: 0, darkFlash: 0, wallFlash: 0, // 特效優化: wallFlash 城牆受擊白閃計時 (stepBattle 遞減)
       blizzardTimer: 0, blizzardLv4: false,
       acidRainTimer: 0, acidRainLv4: false,
       ambientTimer: 0,
@@ -1744,6 +1779,8 @@
     playSkillSfx(sp.elem); // v4.0: 四系技能各一種音色 (雷 zap / 火爆裂 / 冰琶音 / 毒氣泡)
     p.recoil = 7.5;
     if (sp.tier >= 2) showSkillBanner(`${sp.icon} ${sp.name}!`, elemColor);
+    // 特效優化: 高階技能 (tier>=3) 施放時主角周圍加擴散環 + 稍大震動 (triggerShake 取最大值, 不會疊加失控)
+    if (sp.tier >= 3) { addRing(W * 0.5, H - 64, 95, elemColor, 0.45, 'ring', 4); triggerShake(5, 0.25); }
 
     const dmg = Math.round(sp.dmg * (1 + (lv - 1) * 0.35) * (1 + (save.atkLv - 1) * 0.08));
     const heroX = W * 0.5, heroY = H - 64;
@@ -2079,6 +2116,7 @@
 
     if (battle.shakeTimer > 0) battle.shakeTimer = Math.max(0, battle.shakeTimer - dt);
     if (battle.darkFlash > 0) battle.darkFlash = Math.max(0, battle.darkFlash - dt);
+    if (battle.wallFlash > 0) battle.wallFlash = Math.max(0, battle.wallFlash - dt);
 
     // 主角與對手後座力平滑回彈
     battle.player.recoil *= Math.pow(0.001, dt);
@@ -2741,6 +2779,7 @@
           // 自爆炎魔: 撞牆自爆造成 3 倍巨傷並加速周圍小怪
           const boomDmg = Math.round(e.dmg * 3 * (e.weaken > 0 ? 0.65 : 1.0));
           p.wallHp = Math.max(0, p.wallHp - boomDmg);
+          battle.wallFlash = 0.25; // 特效優化: 城牆受自爆短暫白閃
           triggerShake(5.5, 0.25);
           addRing(e.x, H - 88, 72, '#ff5722', 0.36, 'ring', 4);
           spawnBurst(e.x, H - 88, 16, '#ff922b', 135, 4, 0.42, 'circle', 'player');
@@ -2756,6 +2795,8 @@
             e.atkTimer = 1.2;
             const atkDmg = Math.round(e.dmg * (e.weaken > 0 ? 0.65 : 1.0));
             p.wallHp = Math.max(0, p.wallHp - atkDmg);
+            battle.wallFlash = 0.22; // 特效優化: 城牆受擊短暫白閃
+            if (battle.shakeTimer <= 0.05) triggerShake(2, 0.1); // 已在震動時不重複觸發, 避免後期多怪圍牆時一直震
             playSfx('wallHit'); // v4.0: 怪物攻擊城牆低沉 thud (節流 120ms)
             addDmgText(e.x, H - 96, `-${atkDmg}`, '#ff6b6b', 2);
           }
@@ -2840,6 +2881,8 @@
   function drawScene() {
     ctx.clearRect(0, 0, W, H);
     if (!battle) return;
+    // 特效優化: 戰鬥暫停時 stepBattle 不跑, wallFlash 白閃改在這裡遞減, 避免暫停時底部一直泛白
+    if (battle.paused && battle.wallFlash > 0) battle.wallFlash = Math.max(0, battle.wallFlash - 0.016);
 
     ctx.save();
     if (battle.shakeTimer > 0) {
@@ -2849,6 +2892,19 @@
     const bf = IMAGES.battlefield;
     if (bf && bf.complete && bf.naturalWidth > 0) ctx.drawImage(bf, 0, 0, W, H);
     else { ctx.fillStyle = '#94a678'; ctx.fillRect(0, 0, W, H); }
+
+    // 特效優化: 戰場層次 — 對手半場冷色暗漸層 / 我方半場暖色亮漸層 + 邊緣暗角 + 中線裂隙亮線 (每幀 4 次繪製, 純漸層無 shadowBlur)
+    let halfGrad = ctx.createLinearGradient(0, 0, 0, splitY);
+    halfGrad.addColorStop(0, 'rgba(24, 18, 48, 0.20)'); halfGrad.addColorStop(1, 'rgba(24, 18, 48, 0)');
+    ctx.fillStyle = halfGrad; ctx.fillRect(0, 0, W, splitY);
+    halfGrad = ctx.createLinearGradient(0, splitY, 0, H);
+    halfGrad.addColorStop(0, 'rgba(255, 214, 130, 0.05)'); halfGrad.addColorStop(1, 'rgba(255, 214, 130, 0.10)');
+    ctx.fillStyle = halfGrad; ctx.fillRect(0, splitY, W, H - splitY);
+    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.72);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.26)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = `rgba(204, 93, 232, ${0.30 + 0.10 * Math.sin(battle.time * 2)})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, splitY); ctx.lineTo(W, splitY); ctx.stroke();
 
     // 戰場環境微粒 (裂隙能量 & 微風落葉)
     for (const ap of battle.ambientParticles) {
@@ -2916,6 +2972,10 @@
           drawSpriteFrame('vfx_poison', 3, sx, z.y - 4, 62, (k % 2 ? 0.2 : -0.2), fade * 0.92);
         }
       }
+      // 特效優化: 元素區域邊緣呼吸脈動 (一圈淡色描邊, 透明度隨時間呼吸, 每 zone 每幀 1 次繪製)
+      const zoneCol = { thunder_pool:'#cc5de8', ice_wall:'#74c0fc', fire_sea:'#ff6b35', firewall:'#ff6b35', poison_mist:'#40c057', thorns:'#40c057' }[z.kind] || '#ffd43b';
+      ctx.strokeStyle = zoneCol; ctx.globalAlpha = fade * (0.30 + 0.16 * Math.sin(battle.time * 5)); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(z.x, z.y, z.radius * pulse, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
     }
 
@@ -2944,6 +3004,18 @@
       }
     }
     drawHpBar(14, H - 24, W - 28, 12, battle.player.wallHp / battle.player.wallMaxHp, '#37b24d', `我方城牆 ${Math.ceil(battle.player.wallHp)}`);
+    // 特效優化: 我方城牆低血量 (<30%) 紅色脈衝警示 (血條描邊 + 底部淡淡紅暈) 與受擊白閃 (wallFlash 在 stepBattle 遞減)
+    const wallRatio = battle.player.wallHp / battle.player.wallMaxHp;
+    if (wallRatio < 0.3) {
+      const pulseA = 0.20 + 0.13 * Math.sin(battle.time * 6);
+      ctx.strokeStyle = `rgba(255, 59, 48, ${pulseA + 0.25})`; ctx.lineWidth = 3;
+      ctx.strokeRect(14, H - 24, W - 28, 12);
+      ctx.fillStyle = `rgba(255, 59, 48, ${pulseA * 0.5})`; ctx.fillRect(0, H - 110, W, 110);
+    }
+    if (battle.wallFlash > 0) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.35, battle.wallFlash * 1.4)})`;
+      ctx.fillRect(0, H - 110, W, 110);
+    }
     if (battle.player.buffs.thunderHaste > 0) {
       ctx.save(); ctx.translate(W * 0.5, H - 64); ctx.rotate(battle.time * 4.5);
       ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 3; ctx.setLineDash([10, 6]);
@@ -3011,10 +3083,10 @@
         ctx.beginPath(); ctx.arc(0, 0, e.radius, 0, Math.PI * 2); ctx.stroke();
       }
 
-      // 受擊閃白高光覆蓋 (全平台 WebView 相容, 零卡頓)
+      // 受擊閃白高光覆蓋 (全平台 WebView 相容, 零卡頓) — 特效優化: 透明度上限 0.85→0.95, 配合 hitFlash 0.095→0.13 更明顯
       if (e.hitFlash > 0) {
         ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.85, e.hitFlash * 9)})`;
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.95, e.hitFlash * 8)})`;
         ctx.beginPath(); ctx.arc(0, 0, e.radius * 0.95, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
@@ -3233,7 +3305,7 @@
       } else if (ef.type === 'dmg_text') {
         const prog = 1 - alpha;
         const popScale = prog < 0.2 ? (0.8 + prog * 3.5) : Math.max(1.0, 1.5 - (prog - 0.2) * 1.4);
-        const baseFont = ef.tier >= 3 ? 18 : (ef.tier === 2 ? 15 : 12);
+        const baseFont = ef.tier >= 3 ? 22 : (ef.tier === 2 ? 16 : 12); // 特效優化: 暴擊 (tier 3) 數字加大 18→22 (已是金色), 技能傷害 15→16
         ctx.translate(ef.x, ef.y - prog * 24);
         ctx.scale(popScale, popScale);
         ctx.font = `900 ${baseFont}px sans-serif`; ctx.textAlign = 'center';
@@ -3493,6 +3565,12 @@
       subHtml = `城牆剩餘: ${Math.ceil(p.wallHp)} / ${p.wallMaxHp} (${Math.round(hpRatio * 100)}%)<br>獲得: +${baseGold}🪙 | +${scrollGain}📜 | +${stoneGain}🪨`;
     }
     save.gold += baseGold; save.scrolls += scrollGain; save.stones += stoneGain; persist();
+
+    // 自動前往最新關卡: 剛通關的正是目前最高已通關關卡時, 把主畫面關卡推進到新的最新可打關卡 (重打舊關補星時不跳轉)
+    if (playerWon && battle.mode === 'main' && battle.stage.id === selectedStageId) {
+      const newMax = getMaxUnlockedStageId();
+      if (battle.stage.id === newMax - 1) selectedStageId = newMax;
+    }
 
     const panel = document.getElementById('modalPanel');
     panel.innerHTML = `

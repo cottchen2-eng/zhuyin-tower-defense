@@ -49,6 +49,25 @@ class MainActivity : AppCompatActivity() {
         if (hasFocus) hideSystemBars()
     }
 
+    // 按 Home 回桌面時停掉 WebView 計時器與 JS 音效 (JS 側另有 visibilitychange 兜底)
+    override fun onPause() {
+        super.onPause()
+        if (::webView.isInitialized) {
+            webView.evaluateJavascript("if (window.onAppBackground) window.onAppBackground();", null)
+            webView.onPause()
+            webView.pauseTimers()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) {
+            webView.onResume()
+            webView.resumeTimers()
+            webView.evaluateJavascript("if (window.onAppForeground) window.onAppForeground();", null)
+        }
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (::webView.isInitialized && webView.canGoBack()) {
