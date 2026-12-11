@@ -30,6 +30,19 @@
     border: 1.5px solid #c8a86b; border-radius: 12px; padding: 3px 9px;
     font-size: 11px; font-weight: 700; display: flex; align-items: center; gap: 6px;
   }
+  /* v4.0 元素共鳴圖騰列: 未啟用灰色, 啟用亮起金邊 */
+  .resonance-bar {
+    pointer-events: auto; display: flex; gap: 4px; margin-top: 2px;
+  }
+  .reso-chip {
+    background: rgba(34, 29, 22, 0.72); color: #d8cbb0; border: 1.5px solid #6b5a3e;
+    border-radius: 9px; padding: 2px 6px; font-size: 10px; font-weight: 800;
+    opacity: 0.45; filter: grayscale(0.8);
+  }
+  .reso-chip.on {
+    opacity: 1; filter: none; color: #ffe066; border-color: #ffd43b;
+    background: rgba(60, 42, 20, 0.92); box-shadow: 0 0 8px rgba(255, 212, 59, 0.45);
+  }
   .hud-btn {
     pointer-events: auto; background: rgba(45, 36, 24, 0.92); color: #f7e7bc;
     border: 1.5px solid #d4b06a; border-radius: 9px; padding: 4px 7px;
@@ -414,6 +427,7 @@
       <span id="hudWave">波次 1/15</span>
       <span id="hudLv">Lv.1</span>
     </div>
+    <div class="resonance-bar" id="resonanceBar"></div>
   </div>
 
   <div class="skill-slots" id="skillSlots" style="display:none;"></div>
@@ -946,6 +960,7 @@
   function damageEnemy(e, rawDmg, elem = 'basic', isSkill = false, isCrit = false) {
     if (!e || e.hp <= 0) return 0;
     if (e.stealth > 0 && !isSkill) return 0; // 暗影刺客隱身時免疫非技能普攻彈道
+    const wasBurning = e.burn > 0; // v4.0 雷火超載判定用: 命中前是否處於燃燒
     const st = battle.stats;
     let dmgMult = (e.brittle > 0 ? 1.4 : 1.0);
     if (e.kind === 'golem' && elem === 'basic') dmgMult *= 0.65; // 岩石巨傀儡普攻減傷 35%
@@ -966,6 +981,15 @@
       e.hp -= finalDmg;
     }
     if (battle.mode === 'boss' && e.side === 'player') battle.bossTotalDmg += finalDmg;
+    // v4.0 元素共鳴: 霜毒侵蝕 - 毒系傷害命中凍結中的怪物, 凍結延長 0.5 秒 (單隻累計不超過 +2 秒)
+    if (elem === 'poison' && e.freeze > 0 && battle.resonance && battle.resonance.frostPoison) {
+      const extend = Math.min(RESONANCE_FREEZE_EXTEND, RESONANCE_FREEZE_EXTEND_CAP - (e.freezeExtend || 0));
+      if (extend > 0) { e.freeze += extend; e.freezeExtend = (e.freezeExtend || 0) + extend; }
+    }
+    // v4.0 元素共鳴: 雷火超載 - 雷系技能命中燃燒中的怪物, 額外範圍真傷 + 微幅擊退
+    if (isSkill && elem === 'thunder' && wasBurning && e.side === 'player' && battle.resonance && battle.resonance.overload) {
+      triggerOverload(e, finalDmg);
+    }
     e.hitFlash = 0.095;
     e.hitBounce = 1.0;
     if (e.side === 'player') {
@@ -1048,6 +1072,126 @@
     battle.shakeTimer = Math.max(battle.shakeTimer, dur);
   }
 
+  // ===== 6.5 五系元素共鳴 (v4.0) =====
+  // 條件以「單局內玩家已取得的法術」判定 (spellLvs, 普攻分支也算), 戰鬥結束即失效, 不寫入存檔。
+  // 數值假設 (企劃書未給): 超載真傷 65% / 半徑 90px / 擊退 12px; 霜毒跳傷 x1.6、凍結延長 0.5 秒/單隻累計 +2 秒;
+  // 萬箭附魔 25% 機率、感電麻痺 0.5 秒、緩速 2 秒、燃燒 3 秒、中毒 1 層 (上限 8 層); 歸一冷卻 x0.8、靈氣波 12 秒/傷害 max(普攻 x3, 120)。
+  const RESONANCE_OVERLOAD_PCT = 0.65, RESONANCE_OVERLOAD_RADIUS = 90, RESONANCE_OVERLOAD_KNOCKBACK = 12;
+  const RESONANCE_FROST_TICK_MULT = 1.6, RESONANCE_FREEZE_EXTEND = 0.5, RESONANCE_FREEZE_EXTEND_CAP = 2.0;
+  const RESONANCE_ARROW_CHANCE = 0.25, RESONANCE_PARALYZE_DUR = 0.5;
+  const RESONANCE_UNITY_CD_MULT = 0.8, RESONANCE_UNITY_WAVE_INTERVAL = 12, RESONANCE_UNITY_WAVE_DMG = 120;
+
+  function hasElemSkill(p, elem) {
+    return Object.keys(p.spellLvs).some(id => {
+      const sp = SPELL_DB[id];
+      return sp && !sp.passive && sp.elem === elem && (p.spellLvs[id] || 0) > 0;
+    });
+  }
+  function hasElemSkillLv(p, elem, lv) {
+    return Object.keys(p.spellLvs).some(id => {
+      const sp = SPELL_DB[id];
+      return sp && !sp.passive && sp.elem === elem && (p.spellLvs[id] || 0) >= lv;
+    });
+  }
+  function hasBasicLv(p, lv) {
+    return Object.keys(p.spellLvs).some(id => {
+      const sp = SPELL_DB[id];
+      return sp && sp.elem === 'basic' && (p.spellLvs[id] || 0) >= lv;
+    });
+  }
+  // 技能欄冷卻上限: 原本每升 1 級 x0.94, 最低 1.8 秒; 五行歸一啟用時再 x0.8, 最低仍為 1.8 秒
+  function calcSlotMaxCd(sp, lv) {
+    let cd = Math.max(1.8, sp.cd * Math.pow(0.94, lv - 1));
+    if (battle && battle.resonance && battle.resonance.unity) cd = Math.max(1.8, cd * RESONANCE_UNITY_CD_MULT);
+    return +cd.toFixed(1);
+  }
+  function computeResonance() {
+    if (!battle) return;
+    const p = battle.player;
+    const prevUnity = battle.resonance ? battle.resonance.unity : false;
+    battle.resonance = {
+      overload: hasElemSkill(p, 'thunder') && hasElemSkill(p, 'fire'),
+      frostPoison: hasElemSkill(p, 'ice') && hasElemSkill(p, 'poison'),
+      arrowEnchant: hasBasicLv(p, 2) && (hasElemSkillLv(p, 'thunder', 2) || hasElemSkillLv(p, 'ice', 2) || hasElemSkillLv(p, 'fire', 2) || hasElemSkillLv(p, 'poison', 2)),
+      unity: hasElemSkill(p, 'thunder') && hasElemSkill(p, 'ice') && hasElemSkill(p, 'fire') && hasElemSkill(p, 'poison')
+    };
+    // 五行歸一剛啟用/失效時, 既有技能欄的冷卻上限要跟著重算
+    if (battle.resonance.unity !== prevUnity) {
+      p.activeSlots.forEach(slot => {
+        const sp = SPELL_DB[slot.id];
+        if (!sp) return;
+        slot.maxCd = calcSlotMaxCd(sp, slot.lv);
+        slot.cd = Math.min(slot.cd, slot.maxCd);
+      });
+    }
+    renderResonance();
+  }
+  function renderResonance() {
+    const bar = document.getElementById('resonanceBar');
+    if (!bar || !battle) return;
+    const r = battle.resonance || {};
+    const chips = [
+      { icon: '⚡🔥', name: '超載', on: r.overload },
+      { icon: '❄️☠️', name: '侵蝕', on: r.frostPoison },
+      { icon: '🏹', name: '附魔', on: r.arrowEnchant },
+      { icon: '🌈', name: '歸一', on: r.unity }
+    ];
+    bar.innerHTML = chips.map(c => `<span class="reso-chip${c.on ? ' on' : ''}">${c.icon} ${c.name}</span>`).join('');
+  }
+  // v4.0 真傷: 無視護盾與減傷, 直接扣血 (不走 damageEnemy, 避免重複觸發共鳴)
+  function applyTrueDamage(e, amount) {
+    if (!e || e.hp <= 0) return;
+    const dmg = Math.max(1, Math.round(amount));
+    e.hp -= dmg;
+    if (battle.mode === 'boss' && e.side === 'player') battle.bossTotalDmg += dmg;
+    e.hitFlash = 0.095;
+    if (e.side === 'player') addDmgText(e.x + (Math.random() - 0.5) * 14, e.y - 14, `-${dmg} 真傷`, '#e599f7', 2);
+  }
+  // v4.0 雷火超載: 以命中怪為中心, 半徑內所有同側敵怪受 65% 真傷; 非首領/非 golem 微幅擊退 12px
+  function triggerOverload(center, baseDmg) {
+    if (!battle) return;
+    const trueDmg = Math.max(1, Math.round(baseDmg * RESONANCE_OVERLOAD_PCT));
+    const minY = battle.mode === 'main' ? (splitY + 2) : 2;
+    spawnBurst(center.x, center.y, 14, '#e599f7', 130, 3.4, 0.4, 'spark', center.side);
+    addRing(center.x, center.y, RESONANCE_OVERLOAD_RADIUS, '#e599f7', 0.38, 'ring', 3.5);
+    battle.enemies.forEach(e => {
+      if (e.side !== center.side || e.hp <= 0) return;
+      if (Math.hypot(e.x - center.x, e.y - center.y) > RESONANCE_OVERLOAD_RADIUS) return;
+      applyTrueDamage(e, trueDmg);
+      if (!e.isBoss && e.kind !== 'golem') {
+        if (e.side === 'player') e.y = Math.max(minY, e.y - RESONANCE_OVERLOAD_KNOCKBACK);
+        else e.y = Math.min(splitY - 2, e.y + RESONANCE_OVERLOAD_KNOCKBACK);
+        e.attacking = false;
+      }
+    });
+  }
+  // v4.0 萬箭附魔: 箭矢自帶的元素效果 (感電麻痺 / 緩速 / 燃燒 / 中毒)
+  function applyArrowEnchant(e, elem) {
+    if (!e || e.hp <= 0) return;
+    const col = ELEM_INFO[elem].color;
+    spawnBurst(e.x, e.y, 6, col, 90, 2.6, 0.3, 'spark', e.side);
+    if (elem === 'thunder') { e.stun = Math.max(e.stun || 0, RESONANCE_PARALYZE_DUR); e.paralyzeFx = Math.max(e.paralyzeFx, RESONANCE_PARALYZE_DUR); addEffectText(e.x, e.y - 16, '⚡ 感電!', '#e5dbff'); }
+    else if (elem === 'ice') { e.slow = Math.max(e.slow, 2.0); addEffectText(e.x, e.y - 16, '❄️ 緩速!', '#a5d8ff'); }
+    else if (elem === 'fire') { e.burn = 3.0; addEffectText(e.x, e.y - 16, '🔥 燃燒!', '#ffa94d'); }
+    else if (elem === 'poison') { e.poison = Math.min(8, e.poison + 1); addEffectText(e.x, e.y - 16, '☠️ 中毒!', '#69db7c'); }
+  }
+  // v4.0 五行歸一: 每 12 秒主角自動釋放五彩靈氣波, 橫掃玩家半場所有敵怪
+  function triggerUnityWave() {
+    if (!battle) return;
+    const p = battle.player;
+    const dmg = Math.max(RESONANCE_UNITY_WAVE_DMG, Math.round(p.atk * p.dmgMult * 3));
+    showSkillBanner('🌈 五行歸一 · 五彩靈氣波!', '#e599f7');
+    addCastCircle('#e599f7');
+    triggerShake(3, 0.2);
+    ['#cc5de8', '#4dabf7', '#ff6b35', '#40c057'].forEach((col, i) => {
+      spawnBurst(W * 0.5 + (i - 1.5) * 40, H - 90, 8, col, 120, 3.2, 0.45, 'spark', 'player');
+    });
+    addRing(W * 0.5, (splitY + H) / 2, 190, '#e599f7', 0.5, 'ring', 4);
+    battle.enemies.forEach(m => {
+      if (m.side === 'player' && m.hp > 0) damageEnemy(m, dmg, 'basic', true, false);
+    });
+  }
+
   function createBattleState(stage, mode = 'main') {
     const stats = calcPlayerStats();
     const baseWall = stats.wall;
@@ -1058,6 +1202,9 @@
       waveTimer: 0, spawnTimer: 0, spawnedInWave: 0, toSpawnInWave: stage.id === 1 ? 5 : 6,
       bossTimeLeft: 60.0, bossTotalDmg: 0, bossSpawned: false, regenTimer: 5.0,
       minuteBossTimer: 60.0,
+      // v4.0 元素共鳴 (戰鬥內即時判定, 戰鬥結束即失效, 不寫入存檔)
+      resonance: { overload: false, frostPoison: false, arrowEnchant: false, unity: false },
+      unityTimer: RESONANCE_UNITY_WAVE_INTERVAL,
       level: 1, exp: 0, nextExp: 42,
       freeRefreshes: mode === 'boss' ? 5 : 2, rewardRefreshes: 2, knockbacksLeft: 1, superDrawLeft: 1,
       knockbackHoldTimer: 0, scrollSpawnTimer: 30, scrollActiveTimer: 0, rivalDrawTimer: 22,
@@ -1181,11 +1328,13 @@
         else if (nextLv === 3) { p.burstWaves = 3; p.dmgMult = Math.max(0.35, p.dmgMult * 0.85); }
         else if (nextLv === 4) { p.atkInterval = Math.max(0.28, p.atkInterval * 0.82); }
       }
+      computeResonance(); // v4.0: 普攻分支升級也可能觸發萬箭附魔 / 不影響其他共鳴, 重新判定
       return;
     }
+    computeResonance(); // v4.0: 先依新法術重算共鳴, 再算冷卻 (五行歸一啟用時冷卻 x0.8)
     const existing = p.activeSlots.find(s => s.id === sp.id);
     // 肉鴿爽感: 升級略微縮減冷卻, 讓滿屏技能更容易打出連發節奏
-    const scaledCd = +Math.max(1.8, sp.cd * Math.pow(0.94, nextLv - 1)).toFixed(1);
+    const scaledCd = calcSlotMaxCd(sp, nextLv);
     if (existing) { existing.lv = nextLv; existing.maxCd = scaledCd; }
     else if (p.activeSlots.length < 5) p.activeSlots.push({ id: sp.id, lv: nextLv, cd: 0.6, maxCd: scaledCd });
     renderSkillSlots();
@@ -1221,19 +1370,24 @@
     if (side === 'player') battle.player.recoil = 6.5;
     else battle.rival.recoil = -6.0;
 
+    // v4.0 元素共鳴: 萬箭附魔 - 玩家普攻箭矢隨機附帶一種元素色澤 (命中時 25% 機率觸發該元素效果)
+    const arrowEnchantOn = side === 'player' && battle.resonance && battle.resonance.arrowEnchant;
+    const enchantElems = ['thunder', 'ice', 'fire', 'poison'];
     for (let i = 0; i < count; i++) {
       const offsetIdx = i - (count - 1) / 2;
       const perpX = -Math.sin(aimAngle) * offsetIdx * 11;
       const perpY = Math.cos(aimAngle) * offsetIdx * 11;
       const spreadAng = aimAngle + offsetIdx * 0.035;
+      const enchant = arrowEnchantOn ? enchantElems[Math.floor(Math.random() * enchantElems.length)] : null;
       pushBullet({
         side, x: originX + perpX, y: originY + perpY,
         vx: Math.cos(spreadAng) * speed, vy: Math.sin(spreadAng) * speed,
         dmg: Math.max(1, Math.round(dmg)), elem: 'basic', pierce,
         splitArrows, isSplitChild: false,
         radius: isLv4 ? 8.5 : 7.0,
-        color: isLv4 ? '#fff3bf' : '#ffd43b', kind: isLv4 ? 'beam_arrow' : 'arrow',
-        rot: spreadAng, trail: []
+        color: enchant ? ELEM_INFO[enchant].color : (isLv4 ? '#fff3bf' : '#ffd43b'),
+        kind: isLv4 ? 'beam_arrow' : 'arrow',
+        rot: spreadAng, trail: [], enchant
       });
     }
     return true;
@@ -1572,7 +1726,8 @@
       skillTimer: kind === 'shaman' ? 3.0 : (kind === 'summoner' ? 8.5 : 0),
       blinked: false, stealth: 0, hasteBuff: 0,
       hitFlash: 0, hitBounce: 0,
-      freeze: 0, slow: 0, poison: 0, burn: 0, brittle: 0, weaken: 0, paralyzeFx: 0, chainBurn: false
+      freeze: 0, slow: 0, poison: 0, burn: 0, brittle: 0, weaken: 0, paralyzeFx: 0, chainBurn: false,
+      stun: 0, freezeExtend: 0 // v4.0: 萬箭附魔感電麻痺 / 霜毒侵蝕凍結延長累計
     });
   }
 
@@ -1587,6 +1742,12 @@
     // 主角與對手後座力平滑回彈
     battle.player.recoil *= Math.pow(0.001, dt);
     battle.rival.recoil *= Math.pow(0.001, dt);
+
+    // v4.0 元素共鳴: 五行歸一 - 每 12 秒主角自動釋放五彩靈氣波
+    if (battle.resonance && battle.resonance.unity) {
+      battle.unityTimer -= dt;
+      if (battle.unityTimer <= 0) { battle.unityTimer = RESONANCE_UNITY_WAVE_INTERVAL; triggerUnityWave(); }
+    }
 
     // 環境氛圍微粒: 中央裂隙紫金能量飄散 + 微風落葉
     battle.ambientTimer -= dt;
@@ -1733,7 +1894,8 @@
         battle.enemies.push({
           side: 'player', x: W * 0.5, y: 120, hp: 9999999, maxHp: 9999999, spd: 8,
           dmg: 35, elem: 'fire', radius: 42, isBoss: true, attacking: false, atkTimer: 1.5,
-          hitFlash: 0, hitBounce: 0, freeze: 0, slow: 0, poison: 0, burn: 0, brittle: 0, weaken: 0, paralyzeFx: 0, chainBurn: false
+          hitFlash: 0, hitBounce: 0, freeze: 0, slow: 0, poison: 0, burn: 0, brittle: 0, weaken: 0, paralyzeFx: 0, chainBurn: false,
+          stun: 0, freezeExtend: 0 // v4.0: 萬箭附魔感電麻痺 / 霜毒侵蝕凍結延長累計
         });
       }
       if (battle.bossTimeLeft <= 0) { finishBattle(true); return; }
@@ -2027,6 +2189,8 @@
 
           if (b.kind === 'arrow' || b.kind === 'beam_arrow') {
             spawnBurst(b.x, b.y, 4, '#ffd43b', 80, 2.4, 0.22, 'spark', b.side);
+            // v4.0 元素共鳴: 萬箭附魔 - 命中時 25% 機率附加該箭的元素效果
+            if (b.side === 'player' && b.enchant && Math.random() < RESONANCE_ARROW_CHANCE) applyArrowEnchant(e, b.enchant);
             if (b.splitArrows > 0 && !b.isSplitChild && b.side === 'player') {
               const sc = b.splitArrows;
               const baseAng = b.rot || -Math.PI / 2;
@@ -2092,7 +2256,9 @@
       if (e.hitBounce > 0) e.hitBounce = Math.max(0, e.hitBounce - dt * 8);
 
       if (e.poison > 0) {
-        e.hp -= Math.max(2, e.maxHp * 0.018 * e.poison) * dt;
+        // v4.0 元素共鳴: 霜毒侵蝕 - 凍結/緩速中的怪物, 中毒跳傷 x1.6
+        const poisonMult = (battle.resonance && battle.resonance.frostPoison && (e.freeze > 0 || e.slow > 0)) ? RESONANCE_FROST_TICK_MULT : 1.0;
+        e.hp -= Math.max(2, e.maxHp * 0.018 * e.poison) * dt * poisonMult;
         if (Math.random() < 0.09 * e.poison) spawnParticle(e.x + (Math.random()-0.5)*18, e.y, 0, -28, 2.8, '#69db7c', 0.45, 'bubble', e.side);
       }
       if (e.burn > 0) {
@@ -2107,7 +2273,7 @@
       if (e.hasteBuff > 0) e.hasteBuff = Math.max(0, e.hasteBuff - dt);
 
       // 寒冰護盾衛: 護盾存在時免疫凍結與麻痺
-      if (e.shield > 0) { e.freeze = 0; e.paralyzeFx = 0; }
+      if (e.shield > 0) { e.freeze = 0; e.paralyzeFx = 0; e.stun = 0; }
 
       // 暗影瞬移刺客: 血量首次低於 50% 時向前瞬移 80px 並短暫隱身 1.2s
       if (e.kind === 'assassin' && !e.blinked && e.hp > 0 && e.hp < e.maxHp * 0.5) {
@@ -2172,6 +2338,8 @@
 
       if (e.side === 'player' && e.y >= dangerY) hasDangerMob = true;
       if (e.freeze > 0) { e.freeze -= dt; continue; }
+      // v4.0 元素共鳴: 萬箭附魔感電 - 麻痺期間停在原地 (與凍結相同處理)
+      if (e.stun > 0) { e.stun -= dt; continue; }
       const moveSpd = e.spd * (e.slow > 0 ? 0.55 : 1.0) * (e.hasteBuff > 0 ? 1.45 : 1.0);
       if (e.slow > 0) e.slow -= dt;
 
@@ -3298,6 +3466,7 @@
     hideMapScroll();
 
     battle = createBattleState(st, mode);
+    computeResonance(); // v4.0: 開局先算一次共鳴 (初始皆未啟用, 顯示灰色圖騰)
     renderSkillSlots();
 
     if (mode === 'main') {
