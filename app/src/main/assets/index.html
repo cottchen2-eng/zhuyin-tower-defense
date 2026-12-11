@@ -62,10 +62,31 @@
     box-shadow: 0 2px 8px rgba(0,0,0,0.45);
   }
   .skill-slot.empty { opacity: 0.45; border-style: dashed; }
-  .skill-slot .cd-overlay {
-    position: absolute; bottom: 0; left: 0; right: 0;
-    background: rgba(15, 15, 20, 0.72); pointer-events: none; transition: height 0.08s linear;
+  /* v3.7: 扇形冷卻遮罩 (conic-gradient 從 12 點鐘方向順時針亮回) */
+  .skill-slot .cd-wipe {
+    position: absolute; inset: 0; border-radius: 50%;
+    pointer-events: none; z-index: 1;
   }
+  .skill-slot.on-cd .slot-icon { filter: grayscale(0.85) brightness(0.65); }
+  .skill-slot .cd-sec {
+    position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+    z-index: 3; text-align: center; font-size: 11px; font-weight: 900; color: #fff;
+    text-shadow: 0 1px 2px #000, 0 0 3px #000; pointer-events: none;
+  }
+  .skill-slot.ready-pulse {
+    border-color: #ffd43b;
+    box-shadow: 0 0 10px rgba(255, 212, 59, 0.75), 0 2px 8px rgba(0,0,0,0.45);
+  }
+  .skill-slot.ready-pulse .slot-lv { background: #f08c00; }
+  /* v3.7: 技能提示卡 (放在 skillSlots 外, 不會被每幀 innerHTML 清掉) */
+  .slot-tooltip {
+    position: absolute; z-index: 26; display: none;
+    background: rgba(28, 20, 12, 0.95); border: 1.5px solid #d4b06a; border-radius: 10px;
+    color: #ffeab0; font-size: 11.5px; font-weight: 800; line-height: 1.5;
+    padding: 7px 10px; pointer-events: none; white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.55);
+  }
+  .slot-tooltip .tip-range { color: #a5d8ff; font-weight: 700; }
   .skill-slot .slot-icon { position: relative; z-index: 2; font-size: 17px; line-height: 1; }
   .skill-slot .slot-lv {
     position: relative; z-index: 2; font-size: 9px; background: #b83227;
@@ -438,6 +459,7 @@
   </div>
 
   <div class="skill-slots" id="skillSlots" style="display:none;"></div>
+  <div class="slot-tooltip" id="slotTooltip"></div>
 
   <div class="action-dock" id="actionDock">
     <button class="rescue-btn" id="btnKnockback">💨 緊急震退 (1/1)</button>
@@ -903,55 +925,56 @@
   };
 
   const SPELL_DB = {
-    thunder_1: { id:'thunder_1', elem:'thunder', tier:1, name:'落雷術', icon:'⚡', cd:3.8, dmg:65, costGold:0, costScroll:0,
+    thunder_1: { id:'thunder_1', elem:'thunder', tier:1, name:'落雷術', icon:'⚡', cd:3.8, dmg:65, rangeTag:'mid', rangePx:245, costGold:0, costScroll:0,
       evos:['單體落雷', '閃電數量+1', '命中範圍濺射+分叉電弧', '終極進化[雷池]:留下3秒電場'] },
-    thunder_2: { id:'thunder_2', elem:'thunder', tier:2, name:'連鎖閃電', icon:'🌩️', cd:5.4, dmg:58, costGold:220, costScroll:3,
+    thunder_2: { id:'thunder_2', elem:'thunder', tier:2, name:'連鎖閃電', icon:'🌩️', cd:5.4, dmg:58, rangeTag:'mid', rangePx:245, costGold:220, costScroll:3,
       evos:['彈跳4名敵人', '彈跳次數+2', '彈射附帶0.5s麻痺', '終極進化[超載電網]:結算感電爆傷'] },
-    thunder_3: { id:'thunder_3', elem:'thunder', tier:3, name:'雷球術', icon:'🔮', cd:7.2, dmg:46, costGold:420, costScroll:6,
+    thunder_3: { id:'thunder_3', elem:'thunder', tier:3, name:'雷球術', icon:'🔮', cd:7.2, dmg:46, rangeTag:'far', rangePx:999, costGold:420, costScroll:6,
       evos:['限時反彈雷球(4.5s)', '雷球體積+40%', '存在+2.5s+反彈電爆', '終極進化[磁暴核心]:牽引周圍怪物'] },
-    thunder_4: { id:'thunder_4', elem:'thunder', tier:4, name:'九霄天雷陣', icon:'⛈️', cd:11.5, dmg:145, costGold:700, costScroll:10,
+    thunder_4: { id:'thunder_4', elem:'thunder', tier:4, name:'九霄天雷陣', icon:'⛈️', cd:11.5, dmg:145, rangeTag:'far', rangePx:999, costGold:700, costScroll:10,
       evos:['全場密集雷雨', '對首領+80%破甲', '處決15%以下殘血', '終極進化[雷神降世]:全雷系冷卻縮短'] },
 
-    ice_1: { id:'ice_1', elem:'ice', tier:1, name:'冰錐術', icon:'❄️', cd:3.6, dmg:52, costGold:0, costScroll:0,
+    ice_1: { id:'ice_1', elem:'ice', tier:1, name:'冰錐術', icon:'❄️', cd:3.6, dmg:52, rangeTag:'far', rangePx:999, costGold:0, costScroll:0,
       evos:['穿透2名敵人+緩速', '冰錐數量+1', '穿透數+2', '終極進化[碎冰飛散]:爆裂4枚小冰刺'] },
-    ice_2: { id:'ice_2', elem:'ice', tier:2, name:'寒霜新星', icon:'💠', cd:5.8, dmg:70, costGold:220, costScroll:3,
+    // v3.7 射程分級: near 近距防線 (ice_2/ice_3 取 160px、poison_3 取 150px, 企劃書未細分故以此假設)、mid 中距主力 245px、far 遠距全半場 999px、普攻強化一律 far
+    ice_2: { id:'ice_2', elem:'ice', tier:2, name:'寒霜新星', icon:'💠', cd:5.8, dmg:70, rangeTag:'near', rangePx:160, costGold:220, costScroll:3,
       evos:['範圍冰環凍結1.5s', '冰環半徑+35%', '凍結時間+1.0s', '終極進化[脆化冰雕]:凍結易傷+40%'] },
-    ice_3: { id:'ice_3', elem:'ice', tier:3, name:'冰川壁壘', icon:'🧊', cd:7.5, dmg:38, costGold:420, costScroll:6,
+    ice_3: { id:'ice_3', elem:'ice', tier:3, name:'冰川壁壘', icon:'🧊', cd:7.5, dmg:38, rangeTag:'near', rangePx:160, costGold:420, costScroll:6,
       evos:['城牆前召喚緩速冰帶', '冰帶寬度擴大', '踏入機率擊退', '終極進化[極地永凍]:停留2秒直接冰封'] },
-    ice_4: { id:'ice_4', elem:'ice', tier:4, name:'暴風雪', icon:'🌨️', cd:12.0, dmg:130, costGold:700, costScroll:10,
+    ice_4: { id:'ice_4', elem:'ice', tier:4, name:'暴風雪', icon:'🌨️', cd:12.0, dmg:130, rangeTag:'far', rangePx:999, costGold:700, costScroll:10,
       evos:['全場4秒暴風雪', '降雪頻率加倍', '全場重度緩速', '終極進化[絕對零度]:附帶已損血量20%真傷'] },
 
-    fire_1: { id:'fire_1', elem:'fire', tier:1, name:'火球術', icon:'🔥', cd:3.9, dmg:64, costGold:0, costScroll:0,
+    fire_1: { id:'fire_1', elem:'fire', tier:1, name:'火球術', icon:'🔥', cd:3.9, dmg:64, rangeTag:'mid', rangePx:245, costGold:0, costScroll:0,
       evos:['單體爆破+燃燒', '爆炸範圍+30%', '命中分裂2顆小火彈', '終極進化[連環炎爆]:擊殺燃燒怪觸發殉爆'] },
-    fire_2: { id:'fire_2', elem:'fire', tier:2, name:'烈焰風暴', icon:'🌋', cd:6.0, dmg:42, costGold:220, costScroll:3,
+    fire_2: { id:'fire_2', elem:'fire', tier:2, name:'烈焰風暴', icon:'🌋', cd:6.0, dmg:42, rangeTag:'mid', rangePx:245, costGold:220, costScroll:3,
       evos:['敵群腳下4秒火海', '火海持續+2秒', '高頻灼燒疊加', '終極進化[焦土煉獄]:火海內目標易傷+35%'] },
-    fire_3: { id:'fire_3', elem:'fire', tier:3, name:'炎龍衝擊', icon:'🐉', cd:7.8, dmg:115, costGold:420, costScroll:6,
+    fire_3: { id:'fire_3', elem:'fire', tier:3, name:'炎龍衝擊', icon:'🐉', cd:7.8, dmg:115, rangeTag:'far', rangePx:999, costGold:420, costScroll:6,
       evos:['火龍直線衝向中線擊退', '火龍寬度加倍', '召喚雙龍並行', '終極進化[焚天龍息]:中線殘留火牆'] },
-    fire_4: { id:'fire_4', elem:'fire', tier:4, name:'隕石天降', icon:'☄️', cd:12.5, dmg:185, costGold:700, costScroll:10,
+    fire_4: { id:'fire_4', elem:'fire', tier:4, name:'隕石天降', icon:'☄️', cd:12.5, dmg:185, rangeTag:'far', rangePx:999, costGold:700, costScroll:10,
       evos:['巨型隕石重擊+暈眩', '隕石數量+1', '落地產生熔岩餘震', '終極進化[末日炎災]:分裂6顆追蹤火球'] },
 
-    poison_1: { id:'poison_1', elem:'poison', tier:1, name:'毒液彈', icon:'🧪', cd:3.5, dmg:36, costGold:0, costScroll:0,
+    poison_1: { id:'poison_1', elem:'poison', tier:1, name:'毒液彈', icon:'🧪', cd:3.5, dmg:36, rangeTag:'mid', rangePx:245, costGold:0, costScroll:0,
       evos:['單體上毒(每秒扣血)', '毒層上限+3', '毒彈可彈射1次', '終極進化[腐蝕酸液]:中毒怪攻城傷-35%'] },
-    poison_2: { id:'poison_2', elem:'poison', tier:2, name:'毒霧領域', icon:'☠️', cd:6.2, dmg:32, costGold:220, costScroll:3,
+    poison_2: { id:'poison_2', elem:'poison', tier:2, name:'毒霧領域', icon:'☠️', cd:6.2, dmg:32, rangeTag:'mid', rangePx:245, costGold:220, costScroll:3,
       evos:['範圍瘴氣持續疊毒', '毒霧範圍擴大', '死亡傳染毒層給周圍', '終極進化[瘟疫爆發]:高層毒直接引爆'] },
-    poison_3: { id:'poison_3', elem:'poison', tier:3, name:'劇毒荊棘', icon:'🌿', cd:7.4, dmg:45, costGold:420, costScroll:6,
+    poison_3: { id:'poison_3', elem:'poison', tier:3, name:'劇毒荊棘', icon:'🌿', cd:7.4, dmg:45, rangeTag:'near', rangePx:150, costGold:420, costScroll:6,
       evos:['城牆前毒刺反傷攻城怪', '毒刺範圍延伸', '反傷微量修復城牆', '終極進化[萬毒噬心]:毒刺內暴擊傷害提升'] },
-    poison_4: { id:'poison_4', elem:'poison', tier:4, name:'冥府毒龍潭', icon:'🐍', cd:11.8, dmg:110, costGold:700, costScroll:10,
+    poison_4: { id:'poison_4', elem:'poison', tier:4, name:'冥府毒龍潭', icon:'🐍', cd:11.8, dmg:110, rangeTag:'far', rangePx:999, costGold:700, costScroll:10,
       evos:['全場酸雨疊5層劇毒', '酸雨持續延長', '對首領附加百分比毒傷', '終極進化[絕命蠱毒]:毒殺敵人縮減全CD'] },
 
-    basic_multi: { id:'basic_multi', elem:'basic', tier:1, name:'多重箭', icon:'🏹', passive:true, costGold:0, costScroll:0,
+    basic_multi: { id:'basic_multi', elem:'basic', tier:1, name:'多重箭', icon:'🏹', passive:true, rangeTag:'far', rangePx:999, costGold:0, costScroll:0,
       evos:['平行箭矢+1 (單箭傷害-12%)', '平行箭矢+1 (共3支, 傷-12%)', '平行箭矢+1 (共4支, 傷-12%)', '終極進化[齊射]:平行5支光箭!'] },
-    basic_pierce: { id:'basic_pierce', elem:'basic', tier:1, name:'穿透箭', icon:'🔱', passive:true, costGold:0, costScroll:0,
+    basic_pierce: { id:'basic_pierce', elem:'basic', tier:1, name:'穿透箭', icon:'🔱', passive:true, rangeTag:'far', rangePx:999, costGold:0, costScroll:0,
       evos:['穿透+1 且 普攻傷害+20%', '穿透+1 且 普攻傷害+20%', '穿透+1 且 普攻傷害+20%', '終極進化[貫日]:穿透+2 傷害+25%'] },
-    basic_split: { id:'basic_split', elem:'basic', tier:1, name:'分裂箭', icon:'✴️', passive:true, costGold:0, costScroll:0,
+    basic_split: { id:'basic_split', elem:'basic', tier:1, name:'分裂箭', icon:'✴️', passive:true, rangeTag:'far', rangePx:999, costGold:0, costScroll:0,
       evos:['命中分裂2支小箭 (45%傷害)', '命中分裂3支小箭 (45%傷害)', '命中分裂4支小箭 (45%傷害)', '終極進化[漫天飛矢]:分裂5支小箭!'] },
-    basic_burst: { id:'basic_burst', elem:'basic', tier:1, name:'連續攻擊', icon:'⏩', passive:true, costGold:0, costScroll:0,
+    basic_burst: { id:'basic_burst', elem:'basic', tier:1, name:'連續攻擊', icon:'⏩', passive:true, rangeTag:'far', rangePx:999, costGold:0, costScroll:0,
       evos:['一次連射2波箭 (單箭傷害-15%)', '連射2波 + 攻速+15%', '一次連射3波箭 (單箭傷害-15%)', '終極進化[疾風連珠]:連射3波+攻速+18%'] },
-    basic_2: { id:'basic_2', elem:'basic', tier:2, name:'散射飛刃', icon:'🗡️', passive:true, costGold:200, costScroll:3,
+    basic_2: { id:'basic_2', elem:'basic', tier:2, name:'散射飛刃', icon:'🗡️', passive:true, rangeTag:'far', rangePx:999, costGold:200, costScroll:3,
       evos:['每3次普攻射5把飛刃', '飛刃數量+2', '飛刃傷害+35%', '終極進化[暴雨梨花]:改為每2次普攻觸發'] },
-    basic_3: { id:'basic_3', elem:'basic', tier:3, name:'破甲重弩', icon:'🎯', passive:true, costGold:400, costScroll:6,
+    basic_3: { id:'basic_3', elem:'basic', tier:3, name:'破甲重弩', icon:'🎯', passive:true, rangeTag:'far', rangePx:999, costGold:400, costScroll:6,
       evos:['每4秒射高傷破甲箭', '重弩暴擊+40%', '重弩穿透+2', '終極進化[穿雲神箭]:重弩冷卻縮短至2.5s'] },
-    basic_4: { id:'basic_4', elem:'basic', tier:4, name:'萬劍歸宗', icon:'⚔️', passive:true, costGold:680, costScroll:10,
+    basic_4: { id:'basic_4', elem:'basic', tier:4, name:'萬劍歸宗', icon:'⚔️', passive:true, rangeTag:'far', rangePx:999, costGold:680, costScroll:10,
       evos:['普攻10次召喚8把追蹤劍', '飛劍數量+4', '飛劍附帶額外爆傷', '終極進化[劍陣無雙]:門檻降至6次普攻'] }
   };
 
@@ -1339,7 +1362,7 @@
     if (battle.resonance.unity !== prevUnity) {
       p.activeSlots.forEach(slot => {
         const sp = SPELL_DB[slot.id];
-        if (!sp) return;
+        if (!sp || sp.passive || slot.isPassive) return; // v3.7: 普攻被動槽無冷卻, 不重算 (其 sp.cd 為 undefined, 算下去會變 NaN)
         slot.maxCd = calcSlotMaxCd(sp, slot.lv);
         slot.cd = Math.min(slot.cd, slot.maxCd);
       });
@@ -1424,6 +1447,7 @@
       waveTimer: 0, spawnTimer: 0, spawnedInWave: 0, toSpawnInWave: stage.id === 1 ? 5 : 6,
       bossTimeLeft: 60.0, bossTotalDmg: 0, bossSpawned: false, regenTimer: 5.0,
       minuteBossTimer: 60.0,
+      slotTipTimer: 0, slotTipIndex: -1, previewRangePx: 0, // v3.7: 技能提示卡倒數 / 按住預覽射程
       // v4.0 元素共鳴 (戰鬥內即時判定, 戰鬥結束即失效, 不寫入存檔)
       resonance: { overload: false, frostPoison: false, arrowEnchant: false, unity: false },
       unityTimer: RESONANCE_UNITY_WAVE_INTERVAL,
@@ -1457,18 +1481,103 @@
     for (let i = 0; i < 5; i++) {
       const slot = battle.player.activeSlots[i];
       const div = document.createElement('div');
+      div.dataset.index = i;
       div.className = 'skill-slot' + (slot ? '' : ' empty');
       if (slot) {
         const sp = SPELL_DB[slot.id];
-        const pct = Math.max(0, Math.min(100, (slot.cd / slot.maxCd) * 100));
+        const isPassive = sp.passive || slot.isPassive;
+        // v3.7: 被動槽無冷卻 (maxCd 為 0, 防除以 0), 常駐顯示 Lv
+        const ready = !isPassive && slot.cd <= 0;
+        const readyRatio = (!isPassive && slot.maxCd > 0)
+          ? Math.max(0, Math.min(1, 1 - (slot.cd / slot.maxCd))) : 1;
+        const deg = Math.round(readyRatio * 360);
+        if (!isPassive) div.className += ready ? ' ready-pulse' : ' on-cd';
         div.style.borderColor = ELEM_INFO[sp.elem].color;
-        div.innerHTML = `<div class="cd-overlay" style="height:${pct}%"></div><div class="slot-icon">${sp.icon}</div><div class="slot-lv">Lv.${slot.lv}</div>`;
+        // v3.7: 扇形冷卻遮罩 (conic-gradient 從 12 點鐘方向順時針亮回) + 剩餘秒數
+        const wipe = (!isPassive && slot.cd > 0)
+          ? `<div class="cd-wipe" style="background: conic-gradient(from 0deg, rgba(255,255,255,0.08) 0deg ${deg}deg, rgba(12,10,8,0.82) ${deg}deg 360deg);"></div>`
+          : '';
+        const sec = (!isPassive && slot.cd > 0)
+          ? `<div class="cd-sec">${slot.cd.toFixed(1)}s</div>` : '';
+        const lvTag = ready ? '就緒' : `Lv.${slot.lv}`;
+        div.innerHTML = `${wipe}<div class="slot-icon">${sp.icon}</div><div class="slot-lv">${lvTag}</div>${sec}`;
       } else {
         div.innerHTML = `<span style="font-size:12px; color:#d8cbb0;">+</span>`;
       }
       wrap.appendChild(div);
     }
   }
+
+  // ===== v3.7 技能槽點擊提示卡 + 射程預覽 =====
+  function rangeLabel(sp) {
+    return sp.rangeTag === 'near' ? '近距防線' : (sp.rangeTag === 'mid' ? '中距主力' : '遠距全半場');
+  }
+  function showSlotTooltip(idx) {
+    const tip = document.getElementById('slotTooltip');
+    const slot = battle?.player?.activeSlots[idx];
+    if (!tip || !slot) return;
+    const sp = SPELL_DB[slot.id];
+    if (!sp) return;
+    const rangeTxt = sp.passive ? '普攻強化（全半場）' : `${rangeLabel(sp)} (${sp.rangePx}px)`;
+    tip.innerHTML = `${sp.icon} ${sp.name} Lv.${slot.lv}<br><span class="tip-range">射程：${rangeTxt}</span>`;
+    // 槽位在 app-shell 內的座標: skillSlots 位於 right:8px top:56px, 每格 48px + gap 7px
+    const top = 56 + idx * (48 + 7);
+    tip.style.right = '64px'; // 槽位左緣 (right:56px) 再留 8px 空隙
+    tip.style.top = top + 'px';
+    tip.style.display = 'block';
+    battle.slotTipTimer = 2.8;
+    battle.slotTipIndex = idx;
+  }
+  function hideSlotTooltip() {
+    const tip = document.getElementById('slotTooltip');
+    if (tip) tip.style.display = 'none';
+    if (battle) { battle.slotTipTimer = 0; battle.slotTipIndex = -1; }
+  }
+  // v3.7: 點擊已就緒主動技且射程內有敵人時立即施放 (被動槽只顯示提示卡)
+  function tryCastSlot(idx) {
+    if (!battle || battle.paused || battle.ended) return false;
+    const slot = battle.player.activeSlots[idx];
+    if (!slot) return false;
+    const sp = SPELL_DB[slot.id];
+    if (!sp || sp.passive || slot.isPassive || slot.cd > 0) return false;
+    const heroX = W * 0.5, heroY = H - 64, rangePx = sp.rangePx || 999;
+    const inRange = battle.enemies.some(e => e.side === 'player' && e.hp > 0
+      && Math.hypot(e.x - heroX, e.y - heroY) <= rangePx);
+    if (!inRange) return false;
+    slot.cd = slot.maxCd;
+    castActiveSpell(slot);
+    renderSkillSlots();
+    return true;
+  }
+  // v3.7: 事件委派 (renderSkillSlots 每幀重建 innerHTML, 直接綁 slot div 會被清掉, 所以綁在父層一次)
+  (function setupSkillSlotInput() {
+    const wrap = document.getElementById('skillSlots');
+    if (!wrap || wrap.dataset.bound) return;
+    wrap.dataset.bound = '1';
+    const slotEl = (e) => e.target.closest('.skill-slot');
+    wrap.addEventListener('click', (e) => {
+      e.stopPropagation(); // 避免冒泡誤觸手動普攻瞄準
+      const el = slotEl(e);
+      if (!el || el.dataset.index === undefined) return;
+      const idx = +el.dataset.index;
+      if (!battle?.player?.activeSlots[idx]) return;
+      showSlotTooltip(idx);
+      tryCastSlot(idx);
+    });
+    wrap.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      const el = slotEl(e);
+      if (!el || el.dataset.index === undefined || !battle) return;
+      const slot = battle.player.activeSlots[+el.dataset.index];
+      if (!slot) return;
+      const sp = SPELL_DB[slot.id];
+      battle.previewRangePx = sp ? (sp.rangePx || 0) : 0; // 按住期間顯示射程警戒圈
+    });
+    const endPreview = () => { if (battle) battle.previewRangePx = 0; };
+    wrap.addEventListener('pointerup', endPreview);
+    wrap.addEventListener('pointerleave', endPreview);
+    wrap.addEventListener('pointercancel', endPreview);
+  })();
 
   // ===== 7. 局內升級三選一 =====
   function generateDraftChoices(p) {
@@ -1478,7 +1587,7 @@
       if (!sp) continue;
       const curLv = p.spellLvs[sid] || 0;
       if (curLv >= 4) continue;
-      if (!sp.passive && curLv === 0 && p.activeSlots.length >= 5) continue;
+      if (curLv === 0 && p.activeSlots.length >= 5) continue; // v3.7: 5 格滿後新技能 (主動或普攻) 一律不進三選一, 只升已占用的 5 格
       candidates.push({ sp, curLv, nextLv: curLv + 1 });
     }
     return candidates.sort(() => Math.random() - 0.5).slice(0, 3);
@@ -1550,8 +1659,15 @@
         else if (nextLv === 3) { p.burstWaves = 3; p.dmgMult = Math.max(0.35, p.dmgMult * 0.85); }
         else if (nextLv === 4) { p.atkInterval = Math.max(0.28, p.atkInterval * 0.82); }
       }
+      // v3.7: 普攻強化初次選取 (Lv.1) 占 1 格技能槽, 標記 isPassive, 常駐顯示不參與冷卻
+      const exPassive = p.activeSlots.find(s => s.id === sp.id);
+      if (exPassive) exPassive.lv = nextLv;
+      else if (nextLv === 1 && p.activeSlots.length < 5) {
+        p.activeSlots.push({ id: sp.id, lv: 1, cd: 0, maxCd: 0, isPassive: true });
+      }
       computeResonance(); // v4.0: 普攻分支升級也可能觸發萬箭附魔 / 不影響其他共鳴, 重新判定
       playSfx('skill_basic'); // v4.0: 普攻分支強化高音
+      renderSkillSlots();
       return;
     }
     computeResonance(); // v4.0: 先依新法術重算共鳴, 再算冷卻 (五行歸一啟用時冷卻 x0.8)
@@ -2242,12 +2358,19 @@
       }
     }
 
+    // v3.7: 提示卡計時 (暫停時 stepBattle 不跑, 計時跟著凍結, 見回報)
+    if (battle.slotTipTimer > 0) {
+      battle.slotTipTimer -= dt;
+      if (battle.slotTipTimer <= 0) hideSlotTooltip();
+    }
+
     // 玩家右側 5 格主動法術
     if (p.buffs.thunderHaste > 0) p.buffs.thunderHaste -= dt;
     if (p.buffs.seal > 0) p.buffs.seal -= dt;
     else {
       for (const slot of p.activeSlots) {
         const sp = SPELL_DB[slot.id];
+        if (!sp || sp.passive || slot.isPassive) continue; // v3.7: 普攻被動槽不參與冷卻迴圈
         const cdRate = (sp.elem === 'thunder' && p.buffs.thunderHaste > 0) ? 1.3 : 1.0;
         slot.cd -= dt * cdRate;
         if (slot.cd <= 0) { slot.cd = slot.maxCd; castActiveSpell(slot); }
@@ -2554,7 +2677,7 @@
             battle.enemies.forEach(m => { if (m.side === 'player' && m !== e && Math.hypot(m.x - e.x, m.y - e.y) <= 60) damageEnemy(m, 45, 'fire', true, false); });
           }
           if (e.poison > 0 && battle.acidRainLv4) {
-            p.activeSlots.forEach(sl => { sl.cd = Math.max(0, sl.cd - 0.3); });
+            p.activeSlots.forEach(sl => { if (sl.isPassive || SPELL_DB[sl.id]?.passive) return; sl.cd = Math.max(0, sl.cd - 0.3); }); // v3.7: 被動槽不參與 CD 縮減
             spawnParticle(e.x, e.y, (W - 26 - e.x) * 2.5, (140 - e.y) * 2.5, 3.8, '#63e6be', 0.42, 'spark');
           }
           battle.exp += e.isBoss ? 45 : 13;
@@ -2829,6 +2952,14 @@
     }
     if (IMAGES.hero_player?.complete) {
       ctx.drawImage(IMAGES.hero_player, W * 0.5 - 28, H - 92 + battle.player.recoil, 56, 56);
+    }
+    // v3.7: 按住技能槽期間, 主角周圍繪製上半圓金色虛線射程警戒圈 (far 999 以主角到畫面上緣為上限)
+    if (battle.previewRangePx > 0) {
+      const pr = Math.min(battle.previewRangePx, H - 64);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,212,59,0.85)'; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
+      ctx.beginPath(); ctx.arc(W * 0.5, H - 64, pr, Math.PI, 2 * Math.PI); ctx.stroke();
+      ctx.restore();
     }
     if (battle.rivalCurses.length > 0) {
       ctx.save();
@@ -3321,6 +3452,7 @@
 
   function finishBattle(playerWon) {
     battle.ended = true; battle.paused = true;
+    hideSlotTooltip(); // v3.7: 結算時關閉技能提示卡
     setBgmMode('home'); // v4.0: 結算回主畫面曲風
     hideMapScroll();
     document.getElementById('actionDock').style.display = 'none';
@@ -3740,6 +3872,7 @@
   }
 
   function exitToHome() {
+    hideSlotTooltip(); // v3.7: 回主畫面時關閉技能提示卡
     battle = null;
     setBgmMode('home'); // v4.0: 回主畫面切回平靜曲風
     hideMapScroll();
