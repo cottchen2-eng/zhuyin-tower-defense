@@ -1190,7 +1190,7 @@
   let selectedStageId = getMaxUnlockedStageId(), activeSpellFilter = 'thunder', battle = null, lastFrameTime = performance.now();
 
   // ===== VFX 粒子、受擊回饋、死亡爆散與傷害跳字分級 =====
-  const MAX_PARTICLES = 320;
+  const MAX_PARTICLES = 560; // v1.5.0 特效引擎: 粒子上限 320→560
   function spawnParticle(x, y, vx, vy, size, color, life, shape = 'circle', side = 'player') {
     if (!battle) return;
     const minY = battle.mode === 'main' ? (splitY + 2) : 2;
@@ -1217,6 +1217,11 @@
     addRing(e.x, e.y, e.isBoss ? 52 : 26, elemCol, 0.28, 'ring', 2.5);
     // 特效優化: 首領死亡加第二圈金色衝擊環 + 金色火花, 更有份量 (粒子總數仍受 MAX_PARTICLES 限制)
     if (e.isBoss) { addRing(e.x, e.y, 88, '#ffd43b', 0.5, 'ring', 4); spawnBurst(e.x, e.y, 12, '#ffd43b', 150, 4, 0.5, 'spark', e.side); }
+    // v1.5.0: 首領死亡裂隙大爆炸 + 頓幀; 一般怪死亡小爆光
+    if (e.side === 'player') {
+      if (e.isBoss) { fxExplosion(e.x, e.y, '#ffd43b', 1.35); fxFlash(0.55, '255,225,170'); fxSlowmo(0.42); triggerShake(8, 0.42); }
+      else fxGlow(e.x, e.y, 40, elemCol, 0.75);
+    }
     // 經驗光點飛向底部主角
     if (e.side === 'player') {
       const orbCnt = e.isBoss ? 6 : 2;
@@ -1273,7 +1278,7 @@
       const col = isCrit ? '#ffd43b' : (isSkill ? (ELEM_INFO[elem]?.color || '#ffe066') : '#fff8e1');
       const tier = isCrit ? 3 : (isSkill ? 2 : 1);
       addDmgText(e.x + (Math.random() - 0.5) * 14, e.y - 14, isCrit ? `💥${finalDmg}!` : `-${finalDmg}`, col, tier);
-      if (isCrit) addRing(e.x, e.y, 34, '#ffd43b', 0.3, 'ring', 3); // 特效優化: 暴擊加金色衝擊環
+      if (isCrit) { addRing(e.x, e.y, 34, '#ffd43b', 0.3, 'ring', 3); fxSlash(e.x, e.y, Math.random() * 3.14 - 1.57, '#ffd43b', 44); } // 特效優化: 暴擊加金色衝擊環; v1.5.0 加斬擊弧
     }
     return finalDmg;
   }
@@ -1348,6 +1353,177 @@
     if (!battle) return;
     battle.shakeMag = Math.max(battle.shakeMag, mag);
     battle.shakeTimer = Math.max(battle.shakeTimer, dur);
+  }
+
+  // ===== v1.5.0 裂隙特效引擎 (移植自《裂隙王座》展示原型) =====
+  // 發光疊加 (lighter) + 預渲染光暈貼圖取代 shadowBlur, 手機上便宜很多;
+  // 法陣符文 / 光柱 / 鎖鏈 / 傳送門 / 斬擊弧 / 衝擊環 / 全屏閃光 / 頓幀慢動作。
+  const FX_RUNES = '符咒雷火冰風山澤天地玄黃宇宙洪荒日月盈昃辰宿列張';
+  const _glowCache = {};
+  function hexRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function glowSprite(color) {
+    if (_glowCache[color]) return _glowCache[color];
+    const c = document.createElement('canvas'); c.width = c.height = 96;
+    const g = c.getContext('2d');
+    const [r, gg, b] = hexRgb(color);
+    const gr = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+    gr.addColorStop(0, 'rgba(255,255,255,0.95)');
+    gr.addColorStop(0.28, `rgba(${r},${gg},${b},0.75)`);
+    gr.addColorStop(0.62, `rgba(${r},${gg},${b},0.28)`);
+    gr.addColorStop(1, `rgba(${r},${gg},${b},0)`);
+    g.fillStyle = gr; g.fillRect(0, 0, 96, 96);
+    _glowCache[color] = c;
+    return c;
+  }
+  function fxInit() {
+    if (!battle.fx) { battle.fx = []; battle.fxQueue = []; battle.fxFlash = 0; battle.fxFlashColor = '255,255,255'; battle.slowmo = 0; }
+  }
+  function fxAdd(dur, draw) { if (!battle) return; fxInit(); battle.fx.push({ t: 0, dur, draw }); }
+  function fxAfter(delay, fn) { if (!battle) return; fxInit(); battle.fxQueue.push({ at: battle.time + delay, fn }); }
+  function fxFlash(a, colorRgb) { if (!battle) return; fxInit(); battle.fxFlash = Math.max(battle.fxFlash, a); battle.fxFlashColor = colorRgb || '255,255,255'; }
+  function fxSlowmo(sec) { if (!battle) return; fxInit(); battle.slowmo = Math.max(battle.slowmo, sec); }
+  function fxStep(dt, rawDt) {
+    if (!battle || !battle.fx) return;
+    for (let i = battle.fxQueue.length - 1; i >= 0; i--) {
+      if (battle.time >= battle.fxQueue[i].at) { const q = battle.fxQueue.splice(i, 1)[0]; q.fn(); }
+    }
+    for (let i = battle.fx.length - 1; i >= 0; i--) {
+      battle.fx[i].t += dt;
+      if (battle.fx[i].t >= battle.fx[i].dur) battle.fx.splice(i, 1);
+    }
+    battle.fxFlash = Math.max(0, battle.fxFlash - (rawDt || dt) * 2.4); // 閃光用真實時間衰減, 慢動作時不會卡住
+  }
+  const fxEase = k => 1 - Math.pow(1 - k, 3);
+  function fxGlow(x, y, r, color, alpha) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = alpha;
+    ctx.drawImage(glowSprite(color), x - r, y - r, r * 2, r * 2); ctx.restore();
+  }
+  function fxRing(x, y, color, maxR = 90, dur = 0.55, width = 4, flat = 1) {
+    fxAdd(dur, k => {
+      const r = fxEase(k) * maxR, a = 1 - k;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a;
+      ctx.strokeStyle = color; ctx.lineWidth = width * (1 - k) + 1;
+      ctx.beginPath(); ctx.ellipse(x, y, r, r * flat, 0, 0, 6.283); ctx.stroke();
+      ctx.globalAlpha = a * 0.45; ctx.lineWidth = width * 2.6 * (1 - k) + 1;
+      ctx.beginPath(); ctx.ellipse(x, y, r * 0.9, r * 0.9 * flat, 0, 0, 6.283); ctx.stroke();
+      ctx.restore();
+    });
+  }
+  function fxSlash(x, y, angle, color, size = 52) {
+    fxAdd(0.34, k => {
+      const a = 1 - k, s = size * (0.7 + fxEase(k) * 0.55);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.globalCompositeOperation = 'lighter';
+      for (const [w, al] of [[13, 0.25], [7, 0.5], [3, 0.95]]) {
+        ctx.globalAlpha = a * al; ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.arc(0, 0, s, -1.15 + k * 0.5, 1.15 + k * 0.5); ctx.stroke();
+      }
+      ctx.restore();
+    });
+  }
+  function fxPillar(x, color, w = 30, dur = 0.65, topY = null, botY = null) {
+    const y1 = topY === null ? (battle && battle.mode === 'main' ? splitY : 0) : topY;
+    const y2 = botY === null ? H - 60 : botY;
+    fxAdd(dur, k => {
+      const a = Math.sin(Math.min(k * 1.15, 1) * Math.PI);
+      const ww = w * (0.6 + Math.random() * 0.5) * (1 - k * 0.35);
+      const [r, g, b] = hexRgb(color);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const gr = ctx.createLinearGradient(x - ww, 0, x + ww, 0);
+      gr.addColorStop(0, `rgba(${r},${g},${b},0)`);
+      gr.addColorStop(0.5, `rgba(${r},${g},${b},0.85)`);
+      gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      ctx.globalAlpha = a; ctx.fillStyle = gr; ctx.fillRect(x - ww, y1, ww * 2, y2 - y1);
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.fillRect(x - ww * 0.15, y1, ww * 0.3, y2 - y1);
+      ctx.restore();
+      fxGlow(x, y2 - 6, ww * 2.2, color, a * 0.8);
+    });
+  }
+  function fxCircle(x, y, r, color, dur = 1.4, flat = 0.34, spin = 1) {
+    fxAdd(dur, k => {
+      const fade = Math.min(k * 6, 1) * Math.min((1 - k) * 4, 1);
+      const rr = r * (0.75 + fxEase(Math.min(k * 2.2, 1)) * 0.25);
+      const rot = battle.time * spin * 1.1;
+      ctx.save(); ctx.translate(x, y); ctx.scale(1, flat);
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fade;
+      ctx.strokeStyle = color;
+      for (const [rad, w] of [[rr, 2.6], [rr * 0.86, 1.4], [rr * 0.62, 2], [rr * 0.4, 1.4]]) {
+        ctx.lineWidth = w; ctx.beginPath(); ctx.arc(0, 0, rad, 0, 6.283); ctx.stroke();
+      }
+      ctx.save(); ctx.rotate(rot); ctx.lineWidth = 1.4; ctx.beginPath();
+      for (let i = 0; i <= 6; i++) {
+        const a = i / 6 * 6.283, px = Math.cos(a) * rr * 0.62, py = Math.sin(a) * rr * 0.62;
+        i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      }
+      ctx.stroke();
+      for (let i = 0; i < 36; i++) {
+        const a = i / 36 * 6.283;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * rr * 0.86, Math.sin(a) * rr * 0.86);
+        ctx.lineTo(Math.cos(a) * rr * (i % 3 ? 0.93 : 1), Math.sin(a) * rr * (i % 3 ? 0.93 : 1));
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.save(); ctx.rotate(-rot * 0.7); ctx.fillStyle = color;
+      ctx.font = '700 ' + Math.max(9, Math.round(rr * 0.14)) + 'px serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (let i = 0; i < 16; i++) {
+        const a = i / 16 * 6.283;
+        ctx.save(); ctx.translate(Math.cos(a) * rr * 0.74, Math.sin(a) * rr * 0.74); ctx.rotate(a + Math.PI / 2);
+        ctx.fillText(FX_RUNES[i % FX_RUNES.length], 0, 0); ctx.restore();
+      }
+      ctx.restore(); ctx.restore();
+      fxGlow(x, y, rr * 0.9, color, fade * 0.35);
+    });
+  }
+  function fxPortal(x, y, r, color, dur = 1.3) {
+    fxAdd(dur, k => {
+      const fade = Math.min(k * 5, 1) * Math.min((1 - k) * 3.5, 1);
+      fxGlow(x, y, r * 1.7, color, fade * 0.95);
+      ctx.save(); ctx.translate(x, y); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fade;
+      ctx.strokeStyle = color;
+      for (let i = 0; i < 3; i++) {
+        ctx.lineWidth = 3 - i * 0.7; ctx.beginPath();
+        const st = battle.time * (2.6 + i) + i * 2.1;
+        ctx.arc(0, 0, r * (0.55 + i * 0.2), st, st + 3.6); ctx.stroke();
+      }
+      ctx.restore();
+    });
+  }
+  function fxChain(x1, y1, x2, y2, color = '#fbbf24', dur = 1.5) {
+    fxAdd(dur, k => {
+      const ext = fxEase(Math.min(k * 3.2, 1)), fade = Math.min((1 - k) * 4, 1);
+      const ex = x1 + (x2 - x1) * ext, ey = y1 + (y2 - y1) * ext;
+      const n = Math.floor(20 * ext);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fade;
+      for (let i = 0; i <= n; i++) {
+        const f = n ? i / n : 0;
+        const sag = Math.sin(f * Math.PI) * 20 * (1 - ext * 0.6);
+        const px = x1 + (ex - x1) * f, py = y1 + (ey - y1) * f + sag;
+        const ang = Math.atan2(ey - y1, ex - x1) + (i % 2 ? Math.PI / 2 : 0);
+        ctx.save(); ctx.translate(px, py); ctx.rotate(ang);
+        ctx.strokeStyle = i % 3 ? color : '#fff7d6'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.ellipse(0, 0, 6.5, 3.6, 0, 0, 6.283); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    });
+  }
+  function fxExplosion(x, y, color, scaleF = 1, side = 'player') {
+    fxRing(x, y, color, 120 * scaleF, 0.65, 5);
+    fxRing(x, y, '#ffffff', 78 * scaleF, 0.5, 3.4);
+    fxRing(x, y, color, 104 * scaleF, 0.72, 4, 0.34);
+    fxGlow(x, y, 96 * scaleF, color, 0.9);
+    spawnBurst(x, y, Math.round(34 * scaleF), color, 235 * scaleF, 3.8, 0.55, 'spark', side);
+    spawnBurst(x, y, Math.round(16 * scaleF), '#ffffff', 165, 2.8, 0.42, 'spark', side);
+    spawnBurst(x, y, Math.round(14 * scaleF), color, 150 * scaleF, 5, 0.75, 'shard', side);
+  }
+  function fxDraw() {
+    if (!battle || !battle.fx) return;
+    for (const e of battle.fx) e.draw(Math.min(e.t / e.dur, 1));
   }
 
   // ===== 6.5 五系元素共鳴 (v4.0) =====
@@ -1433,6 +1609,7 @@
     const minY = battle.mode === 'main' ? (splitY + 2) : 2;
     spawnBurst(center.x, center.y, 14, '#e599f7', 130, 3.4, 0.4, 'spark', center.side);
     addRing(center.x, center.y, RESONANCE_OVERLOAD_RADIUS, '#e599f7', 0.38, 'ring', 3.5);
+    if (center.side === 'player') fxExplosion(center.x, center.y, '#e599f7', 0.72); // v1.5.0 超載爆裂
     battle.enemies.forEach(e => {
       if (e.side !== center.side || e.hp <= 0) return;
       if (Math.hypot(e.x - center.x, e.y - center.y) > RESONANCE_OVERLOAD_RADIUS) return;
@@ -1467,6 +1644,12 @@
       spawnBurst(W * 0.5 + (i - 1.5) * 40, H - 90, 8, col, 120, 3.2, 0.45, 'spark', 'player');
     });
     addRing(W * 0.5, (splitY + H) / 2, 190, '#e599f7', 0.5, 'ring', 4);
+    // v1.5.0: 五彩光柱 + 大型符文法陣 + 閃光
+    fxFlash(0.3, '245,225,255');
+    fxCircle(W * 0.5, H - 58, 104, '#e599f7', 1.7, 0.34, 1.6);
+    ['#cc5de8', '#4dabf7', '#ffd43b', '#ff6b35', '#51cf66'].forEach((col, i) => {
+      fxAfter(i * 0.09, () => fxPillar(W * (0.14 + i * 0.18), col, 17, 0.72, splitY, H - 84));
+    });
     battle.enemies.forEach(m => {
       if (m.side === 'player' && m.hp > 0) damageEnemy(m, dmg, 'basic', true, false);
     });
@@ -1505,7 +1688,8 @@
         atk: Math.round((18 + stage.id * 6) * stage.rivalScale), atkCd: 0, atkInterval: stage.id === 1 ? 1.45 : 1.2,
         skillCd: stage.id === 1 ? 8.5 : 5.5, buffs: { rage: 0, slow: 0, seal: 0 }
       },
-      enemies: [], bullets: [], zones: [], effects: [], particles: [], ambientParticles: [], homingOrbs: [], rivalCurses: [], flyingTalismans: [], pendingDrafts: 0
+      enemies: [], bullets: [], zones: [], effects: [], particles: [], ambientParticles: [], homingOrbs: [], rivalCurses: [], flyingTalismans: [], pendingDrafts: 0,
+      fx: [], fxQueue: [], fxFlash: 0, fxFlashColor: '255,255,255', slowmo: 0 // v1.5.0 裂隙特效引擎
     };
   }
 
@@ -1776,6 +1960,8 @@
 
     const elemColor = ELEM_INFO[sp.elem].color;
     addCastCircle(elemColor);
+    fxCircle(W * 0.5, H - 58, sp.tier >= 3 ? 92 : 66, elemColor, sp.tier >= 3 ? 1.5 : 1.05, 0.34, sp.tier >= 3 ? 1.5 : 1.1); // v1.5.0 符文法陣
+    if (sp.tier >= 3) { fxPillar(W * 0.5, elemColor, 26, 0.7, H - 240, H - 52); fxFlash(0.22, '255,240,200'); }
     playSkillSfx(sp.elem); // v4.0: 四系技能各一種音色 (雷 zap / 火爆裂 / 冰琶音 / 毒氣泡)
     p.recoil = 7.5;
     if (sp.tier >= 2) showSkillBanner(`${sp.icon} ${sp.name}!`, elemColor);
@@ -1797,6 +1983,7 @@
         damageEnemy(t, dmg, 'thunder', true, lv >= 4);
         t.paralyzeFx = 0.75;
         addJaggedBolt(t.x - 10, skyTop, t.x, t.y, '#cc5de8', 5.2, 0.44);
+        fxPillar(t.x, '#cc5de8', 17, 0.5, skyTop, t.y + 14); fxGlow(t.x, t.y, 52, '#cc5de8', 0.85);
         addJaggedBolt(t.x + 12, skyTop, t.x, t.y, '#ffd43b', 3.0, 0.36);
         addRing(t.x, t.y, 44, '#e5dbff', 0.36, 'ring', 3.8); addSpriteFx('thunder', t.x, t.y - 36, 136, 0.55, [1, 2]);
         addRing(t.x, t.y, 26, '#ffd43b', 0.28, 'ring', 2.5);
@@ -1854,6 +2041,14 @@
       playTone(440, 'sawtooth', 0.3, 0.11);
       battle.darkFlash = 0.45;
       triggerShake(7.5, 0.38);
+      // v1.5.0: 天雷鎖鏈束縛 + 中央符文法陣 + 閃光頓幀
+      fxFlash(0.5, '230,220,255'); fxSlowmo(0.32);
+      fxCircle(W * 0.5, (skyTop + H - 90) / 2, 150, '#cc5de8', 1.9, 0.42, 1.3);
+      [[26, skyTop + 26], [W - 26, skyTop + 26], [20, H - 150], [W - 20, H - 150]].forEach((a, ci) => {
+        fxPortal(a[0], a[1], 26, '#fbbf24', 1.7);
+        const ct = mobs[ci % mobs.length];
+        fxAfter(0.08 + ci * 0.09, () => fxChain(a[0], a[1], ct.x, ct.y, '#fbbf24', 1.55));
+      });
       const boltCount = Math.min(16, Math.max(10, mobs.length));
       for (let i = 0; i < boltCount; i++) {
         const m = mobs[i % mobs.length];
@@ -1886,6 +2081,9 @@
       const r = lv >= 2 ? 104 : 78;
       const ny = Math.max(skyTop + 30, target.y);
       addRing(target.x, ny, r, '#4dabf7', 0.55, 'frost_nova', 4.5); addSpriteFx('ice', target.x, ny, r * 2.2, 0.68, [1, 2]);
+      fxRing(target.x, ny, '#74c0fc', r * 1.35, 0.6, 5); fxRing(target.x, ny, '#e7f5ff', r * 0.9, 0.48, 3.4, 0.4);
+      fxSlash(target.x, ny, -0.6, '#a5d8ff', r * 0.95); fxSlash(target.x, ny, 0.6, '#4dabf7', r * 0.95);
+      fxGlow(target.x, ny, r * 1.15, '#4dabf7', 0.8);
       addRing(target.x, ny, r * 0.62, '#e7f5ff', 0.44, 'frost_nova', 3.0);
       spawnBurst(target.x, ny, 24, '#a5d8ff', 135, 4.6, 0.48, 'shard');
       mobs.forEach(m => {
@@ -1905,6 +2103,8 @@
       battle.blizzardTimer = 4.2;
       battle.blizzardLv4 = lv >= 4;
       triggerShake(4.5, 0.3);
+      fxFlash(0.34, '190,225,255');
+      fxCircle(W * 0.5, (skyTop + H - 90) / 2, 158, '#74c0fc', 2.1, 0.42, -1.1);
       for (let b = 0; b < 5; b++) {
         const bx = 50 + Math.random() * (W - 100);
         const by = skyTop + 40 + Math.random() * (H - skyTop - 150);
@@ -1928,6 +2128,7 @@
     } else if (sp.id === 'fire_2') {
       const fy = Math.max(skyTop + 34, target.y);
       addRing(target.x, fy, 78, '#ff922b', 0.4, 'ring', 4); addSpriteFx('fire', target.x, fy, 165, 0.58, [0, 3]);
+      fxExplosion(target.x, fy, '#ff6b35', 0.85); fxPillar(target.x, '#ff922b', 20, 0.6, fy - 150, fy + 16);
       spawnBurst(target.x, fy, 18, '#ffd43b', 125, 4, 0.45, 'circle');
       battle.zones.push({
         side:'player', x:target.x, y:fy, radius:78,
@@ -1985,6 +2186,9 @@
       battle.acidRainTimer = 4.0;
       battle.acidRainLv4 = lv >= 4;
       triggerShake(4, 0.25);
+      fxFlash(0.26, '190,255,205');
+      fxCircle(W * 0.5, (skyTop + H - 90) / 2, 150, '#51cf66', 2.0, 0.42, 1.0);
+      for (let pi2 = 0; pi2 < 4; pi2++) fxAfter(pi2 * 0.16, () => fxPillar(40 + Math.random() * (W - 80), '#51cf66', 15, 0.62, skyTop, H - 110));
       for (let pIdx = 0; pIdx < 4; pIdx++) {
         const px = 55 + Math.random() * (W - 110);
         const py = skyTop + 50 + Math.random() * (H - skyTop - 160);
@@ -2111,8 +2315,10 @@
 
   function stepBattle(rawDt) {
     if (!battle || battle.paused || battle.ended) return;
-    const dt = Math.min(rawDt, 0.05) * battle.speed;
+    let dt = Math.min(rawDt, 0.05) * battle.speed;
+    if (battle.slowmo > 0) { battle.slowmo = Math.max(0, battle.slowmo - rawDt); dt *= 0.18; } // v1.5.0 頓幀慢動作
     battle.time += dt;
+    fxStep(dt, rawDt);
 
     if (battle.shakeTimer > 0) battle.shakeTimer = Math.max(0, battle.shakeTimer - dt);
     if (battle.darkFlash > 0) battle.darkFlash = Math.max(0, battle.darkFlash - dt);
@@ -2137,6 +2343,8 @@
     battle.ambientTimer -= dt;
     if (battle.ambientTimer <= 0) {
       battle.ambientTimer = 0.16;
+      // v1.5.0: 我方半場上升火星/靈氣微粒
+      if (Math.random() < 0.75) spawnParticle(Math.random() * W, H - 96 - Math.random() * 30, (Math.random()-0.5)*18, -(30 + Math.random()*42), 2 + Math.random()*1.8, Math.random() < 0.55 ? '#ffd43b' : '#cc5de8', 1.7, 'circle', 'player');
       if (battle.ambientParticles.length < 36) {
         if (Math.random() < 0.82) {
           // 裂隙能量微粒
@@ -2366,6 +2574,8 @@
           const elemColors = ['#cc5de8', '#4dabf7', '#ff6b35', '#51cf66'];
           showSkillBanner('⚔️ 萬劍歸宗!', '#ffe066');
           addCastCircle('#ffd43b');
+          fxCircle(W * 0.5, H - 58, 96, '#ffd43b', 1.5, 0.34, 1.7); fxFlash(0.2, '255,240,190');
+          fxPortal(W * 0.5, H - 150, 34, '#ffd43b', 1.2);
           battle.effects.push({ type:'sword_fan', x:W*0.5, y:H-74, life:0.32, maxLife:0.32 });
           for (let s = 0; s < swords && mobs.length > 0; s++) {
             const t = mobs[s % mobs.length];
@@ -2504,7 +2714,9 @@
       }
       if (b.kind === 'blade') b.spin = (b.spin || 0) + dt * 19;
 
-      if (b.kind === 'fireball' && Math.random() < 0.72) {
+      if ((b.kind === 'sword' || b.kind === 'blade' || b.kind === 'heavy') && Math.random() < 0.8) {
+        spawnParticle(b.x, b.y, (Math.random()-0.5)*20, 14, 2.9, b.color, 0.3, 'spark', b.side); // v1.5.0 飛劍/飛刃光痕
+      } else if (b.kind === 'fireball' && Math.random() < 0.72) {
         spawnParticle(b.x, b.y, (Math.random()-0.5)*28, 26, 4.2, Math.random()<0.55 ? '#ff922b' : '#2b241d', 0.3, 'circle', b.side);
       } else if (b.kind === 'ice_spear' && Math.random() < 0.55) {
         spawnParticle(b.x, b.y, (Math.random()-0.5)*16, 16, 2.6, '#d0ebff', 0.28, 'shard', b.side);
@@ -2838,6 +3050,7 @@
           playTone(150, 'sawtooth', 0.25, 0.11);
           triggerShake(6.5, 0.3);
           addRing(ef.tx, ef.ty, 88, '#e8590c', 0.44, 'ring', 5); addSpriteFx('fire', ef.tx, ef.ty, 210, 0.68, [3]);
+          fxExplosion(ef.tx, ef.ty, '#ff6b35', 1.12); fxFlash(0.3, '255,205,160'); fxSlowmo(0.16);
           addRing(ef.tx, ef.ty, 56, '#ffd43b', 0.34, 'ring', 3.5);
           spawnBurst(ef.tx, ef.ty, 20, '#ff922b', 145, 4.5, 0.48, 'circle');
           battle.enemies.forEach(m => {
@@ -2883,6 +3096,7 @@
     if (!battle) return;
     // 特效優化: 戰鬥暫停時 stepBattle 不跑, wallFlash 白閃改在這裡遞減, 避免暫停時底部一直泛白
     if (battle.paused && battle.wallFlash > 0) battle.wallFlash = Math.max(0, battle.wallFlash - 0.016);
+    if (battle.paused && battle.fxFlash > 0) battle.fxFlash = Math.max(0, battle.fxFlash - 0.038); // v1.5.0 暫停 (選技能) 時閃光也要衰減, 不然整屏泛白卡住
 
     ctx.save();
     if (battle.shakeTimer > 0) {
@@ -3321,7 +3535,12 @@
       ctx.restore();
     }
 
+    fxDraw(); // v1.5.0 裂隙特效層 (法陣/光柱/鎖鏈/傳送門/斬擊/衝擊環)
     ctx.restore();
+    if (battle.fxFlash > 0) { // v1.5.0 全屏閃光
+      ctx.fillStyle = `rgba(${battle.fxFlashColor},${(battle.fxFlash * 0.72).toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
   }
 
   function drawHpBar(x, y, w, h, ratio, color, label) {
