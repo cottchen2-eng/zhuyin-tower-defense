@@ -1,0 +1,37 @@
+name: Cleanup old artifacts
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * 0'
+permissions:
+  actions: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete old artifacts, keep newest per name
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, os
+          repo = os.environ['GITHUB_REPOSITORY']
+          out = subprocess.check_output(['gh', 'api', f'repos/{repo}/actions/artifacts', '--paginate', '--jq', '.artifacts[]'], text=True)
+          arts = [json.loads(l) for l in out.splitlines() if l.strip()]
+          arts = [a for a in arts if not a['expired']]
+          groups = {}
+          for a in arts:
+              groups.setdefault(a['name'], []).append(a)
+          deleted = 0
+          freed = 0
+          for name, items in groups.items():
+              items.sort(key=lambda a: a['created_at'], reverse=True)
+              keep = items[0]
+              print(f"KEEP {name} id={keep['id']} created={keep['created_at']} size={keep['size_in_bytes']}")
+              for a in items[1:]:
+                  subprocess.run(['gh', 'api', '-X', 'DELETE', f"repos/{repo}/actions/artifacts/{a['id']}"], check=True)
+                  deleted += 1
+                  freed += a['size_in_bytes']
+                  print(f"DELETED {name} id={a['id']} created={a['created_at']} size={a['size_in_bytes']}")
+          print(f"SUMMARY deleted={deleted} freed_mb={freed/1048576:.1f}")
+          PY
