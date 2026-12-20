@@ -43,6 +43,21 @@
     opacity: 1; filter: none; color: #ffe066; border-color: #ffd43b;
     background: rgba(60, 42, 20, 0.92); box-shadow: 0 0 8px rgba(255, 212, 59, 0.45);
   }
+  /* v1.6.0 構築流派: 開局印記 chip + 連擊 HUD (在共鳴列下方, 不遮技能槽/城牆血條) */
+  .seal-chip {
+    pointer-events: auto; display: none; cursor: pointer;
+    background: rgba(60, 32, 48, 0.92); color: #ffd6e8; border: 1.5px solid #e599f7;
+    border-radius: 9px; padding: 2px 8px; font-size: 10.5px; font-weight: 900;
+    box-shadow: 0 0 8px rgba(229, 153, 247, 0.4);
+  }
+  .combo-chip {
+    pointer-events: none; display: none;
+    background: rgba(66, 42, 8, 0.92); color: #ffe066; border: 1.5px solid #ffd43b;
+    border-radius: 9px; padding: 2px 8px; font-size: 12px; font-weight: 900;
+    text-shadow: 0 1px 2px #000;
+  }
+  .combo-chip.frenzy { color: #fff3bf; background: rgba(120, 62, 4, 0.95); box-shadow: 0 0 12px rgba(255, 212, 59, 0.8); }
+  .version-tag { font-size: 9px; color: #8a7a5c; font-weight: 800; margin-left: 4px; }
   .hud-btn {
     pointer-events: auto; background: rgba(45, 36, 24, 0.92); color: #f7e7bc;
     border: 1.5px solid #d4b06a; border-radius: 9px; padding: 4px 7px;
@@ -456,6 +471,8 @@
       <span id="hudLv">Lv.1</span>
     </div>
     <div class="resonance-bar" id="resonanceBar"></div>
+    <div class="seal-chip" id="sealChip" title="本局印記 (點擊看效果)"></div>
+    <div class="combo-chip" id="comboChip"></div>
   </div>
 
   <div class="skill-slots" id="skillSlots" style="display:none;"></div>
@@ -471,7 +488,7 @@
       <div class="player-badge">
         <img src="images/app_icon.jpg" class="player-avatar" alt="頭像" />
         <div>
-          <div style="font-size:12px;">道長 · ⭐<span id="homeStars">0</span></div>
+          <div style="font-size:12px;">道長 · ⭐<span id="homeStars">0</span><span class="version-tag">v1.6.0</span></div>
           <div style="font-size:10px; color:#ffd43b;">戰力 <span id="homePower">100</span></div>
         </div>
       </div>
@@ -1238,7 +1255,7 @@
     }
   }
 
-  function damageEnemy(e, rawDmg, elem = 'basic', isSkill = false, isCrit = false) {
+  function damageEnemy(e, rawDmg, elem = 'basic', isSkill = false, isCrit = false, flags = {}) { // v1.6.0 flags: {noSplash} 防進化濺射遞迴
     if (!e || e.hp <= 0) return 0;
     if (e.stealth > 0 && !isSkill) return 0; // 暗影刺客隱身時免疫非技能普攻彈道
     const wasBurning = e.burn > 0; // v4.0 雷火超載判定用: 命中前是否處於燃燒
@@ -1249,7 +1266,23 @@
     if (e.side === 'player') {
       dmgMult *= (st.elemBonus[elem] || 1.0);
       if (isSkill) dmgMult *= (1 + st.skillPct / 100);
-      if (!isCrit && Math.random() * 100 < st.critPct) isCrit = true;
+      // v1.6.0 開局印記倍率 (全傷害/元素專精/技能/普攻) + 狂戰 (城牆血越低越高, 上限 +60%)
+      const sm = battle.sealMods || defaultSealMods();
+      dmgMult *= sm.dmgMul * (sm.elemMul[elem] || 1.0);
+      if (elem === 'basic') dmgMult *= sm.basicDmgMul;
+      else if (isSkill) dmgMult *= sm.skillDmgMul;
+      if (sm.berserk) dmgMult *= 1 + 0.6 * (1 - Math.max(0, battle.player.wallHp) / Math.max(1, battle.player.wallMaxHp));
+      // v1.6.0 神筆狂暴 (連擊里程碑)
+      if (battle.frenzyTimer > 0) dmgMult *= battle.frenzyMul;
+      // v1.6.0 技能進化傷害方向 (以「擁有該方向」判定, 多技能同方向不疊加, 見 hasEvolution)
+      if (elem === 'thunder' && hasEvolution('thunder', 'B')) { dmgMult *= 1.2; if (isEliteEnemy(e)) dmgMult *= 1.6; }
+      if (elem === 'fire' && hasEvolution('fire', 'B')) dmgMult *= 1.35;
+      if (elem === 'poison' && hasEvolution('poison', 'B')) dmgMult *= 1.4;
+      if (e.poison > 0 && hasEvolution('poison', 'B')) dmgMult *= 1.15; // 腐蝕: 中毒怪受全傷害+15%
+      if (e.freeze > 0 && hasEvolution('ice', 'B')) dmgMult *= 1.4; // 碎冰: 凍結怪易傷+40%
+      if (elem === 'basic' && hasEvolution('basic', 'B')) dmgMult *= 1.3; // 重箭
+      const critChance = st.critPct + (elem === 'basic' && hasEvolution('basic', 'B') ? 10 : 0);
+      if (!isCrit && Math.random() * 100 < critChance) isCrit = true;
       if (isCrit) dmgMult *= 1.5;
     }
     let finalDmg = Math.max(1, Math.round(rawDmg * dmgMult));
@@ -1268,8 +1301,30 @@
       if (extend > 0) { e.freeze += extend; e.freezeExtend = (e.freezeExtend || 0) + extend; }
     }
     // v4.0 元素共鳴: 雷火超載 - 雷系技能命中燃燒中的怪物, 額外範圍真傷 + 微幅擊退
-    if (isSkill && elem === 'thunder' && wasBurning && e.side === 'player' && battle.resonance && battle.resonance.overload) {
+    // v1.6.0 小修: 每隻怪 0.5 秒內部冷卻, 避免火海/雷池持續傷害連續觸發
+    if (isSkill && elem === 'thunder' && wasBurning && e.side === 'player' && battle.resonance && battle.resonance.overload
+        && battle.time - (e.lastOverloadAt ?? -99) >= 0.5) {
+      e.lastOverloadAt = battle.time;
       triggerOverload(e, finalDmg);
+    }
+    // v1.6.0 命中後觸發: 毒刃印記 (普攻上毒) / 永凍進化 (冰命中延長或機率凍結) / 連鎖擴散進化 (雷濺射, noSplash 防遞迴)
+    if (e.side === 'player' && e.hp > 0) {
+      const sm2 = battle.sealMods || defaultSealMods();
+      if (elem === 'basic' && sm2.basicPoison) e.poison = Math.min(8, e.poison + 1);
+      if (elem === 'ice' && isSkill && hasEvolution('ice', 'A') && e.shield <= 0) {
+        if (e.freeze > 0) e.freeze += 0.4;
+        else if (Math.random() < 0.35) { e.freeze = 0.9; addEffectText(e.x, e.y - 16, '❄️ 永凍!', '#a5d8ff'); }
+      }
+      if (elem === 'thunder' && isSkill && !flags.noSplash && hasEvolution('thunder', 'A')) {
+        const near = battle.enemies
+          .filter(m => m.side === 'player' && m !== e && m.hp > 0 && Math.hypot(m.x - e.x, m.y - e.y) <= 72)
+          .sort((a, b) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(b.x - e.x, b.y - e.y))
+          .slice(0, 3);
+        near.forEach(m => {
+          addJaggedBolt(e.x, e.y, m.x, m.y, '#e599f7', 2.2, 0.2);
+          damageEnemy(m, Math.max(1, Math.round(finalDmg * 0.35)), 'thunder', true, false, { noSplash: true });
+        });
+      }
     }
     if (e.side === 'player') playSfx('hit'); // v4.0: 受擊音 (節流 70ms, 持續傷害不爆音)
     e.hitFlash = 0.13; // 特效優化: 受擊閃白更明顯 (原 0.095, 繪製端透明度上限同步提高到 0.95)
@@ -1557,6 +1612,7 @@
   function calcSlotMaxCd(sp, lv) {
     let cd = Math.max(1.8, sp.cd * Math.pow(0.94, lv - 1));
     if (battle && battle.resonance && battle.resonance.unity) cd = Math.max(1.8, cd * RESONANCE_UNITY_CD_MULT);
+    if (battle && battle.sealMods) cd = Math.max(1.8, cd * battle.sealMods.cdMul); // v1.6.0 毒刃印記: 技能冷卻+15%
     return +cd.toFixed(1);
   }
   function computeResonance() {
@@ -1655,6 +1711,212 @@
     });
   }
 
+  // ===== 6.6 構築流派 (v1.6.0): 開局印記 / 技能進化 / 連擊狂暴 =====
+  // 全部為戰鬥內狀態 (battle.seal / battle.evolutions / battle.combo), 結束失效, 不寫存檔、不改 schema。
+  // 設計原則: 印記一好一壞有取捨; 進化以「擁有該元素方向」判定, 同方向多技能不疊加 (取最強一份),
+  // 避免後期倍率失控; 連擊里程碑給短暫狂暴, 鼓勵主動清怪節奏。
+  function defaultSealMods() {
+    return {
+      dmgMul: 1, elemMul: { thunder: 1, ice: 1, fire: 1, poison: 1, basic: 1 },
+      cdMul: 1, atkSpeedMul: 1, basicDmgMul: 1, skillDmgMul: 1,
+      expMul: 1, enemyHpMul: 1, enemySpeedMul: 1,
+      wallRegenPct: 0, wallMaxMul: 1, basicPoison: false, berserk: false,
+      comboWindow: 3, frenzyBonus: 0
+    };
+  }
+  const SEAL_POOL = [
+    { id: 'laststand', icon: '🩸', name: '破釜沉舟', good: '全傷害 +35%', cost: '城牆上限 -30%', mods: { dmgMul: 1.35, wallMaxMul: 0.7 } },
+    { id: 'poisonblade', icon: '🗡️', name: '毒刃', good: '普攻命中上 1 層毒', cost: '技能冷卻 +15%', mods: { basicPoison: true, cdMul: 1.15 } },
+    { id: 'gale', icon: '🌪️', name: '疾風', good: '攻速 +30%', cost: '普攻傷害 -15%', mods: { atkSpeedMul: 1.3, basicDmgMul: 0.85 } },
+    { id: 'guardian', icon: '🛡️', name: '守護', good: '城牆每秒回復上限 0.4%', cost: '全傷害 -10%', mods: { wallRegenPct: 0.004, dmgMul: 0.9 } },
+    { id: 'greed', icon: '💰', name: '貪婪', good: '經驗 +40% 更快三選一', cost: '怪物血量 +15%', mods: { expMul: 1.4, enemyHpMul: 1.15 } },
+    { id: 'spec_thunder', icon: '⚡', name: '雷霆專精', good: '雷系傷害 +45%', cost: '其他元素 -15%', mods: { elemMul: { thunder: 1.45, ice: 0.85, fire: 0.85, poison: 0.85, basic: 1 } } },
+    { id: 'spec_fire', icon: '🔥', name: '烈焰專精', good: '火系傷害 +45%', cost: '其他元素 -15%', mods: { elemMul: { thunder: 0.85, ice: 0.85, fire: 1.45, poison: 0.85, basic: 1 } } },
+    { id: 'spec_ice', icon: '❄️', name: '寒霜專精', good: '冰系傷害 +45%', cost: '其他元素 -15%', mods: { elemMul: { thunder: 0.85, ice: 1.45, fire: 0.85, poison: 0.85, basic: 1 } } },
+    { id: 'spec_poison', icon: '☠️', name: '劇毒專精', good: '毒系傷害 +45%', cost: '其他元素 -15%', mods: { elemMul: { thunder: 0.85, ice: 0.85, fire: 0.85, poison: 1.45, basic: 1 } } },
+    { id: 'berserk', icon: '😤', name: '狂戰', good: '城牆血越低傷害越高 (最高 +60%)', cost: '滿血時無加成, 要敢放血', mods: { berserk: true } },
+    { id: 'brush', icon: '🖌️', name: '神筆', good: '連擊 5 秒才歸零、狂暴再 +10%', cost: '怪物速度 +8%', mods: { comboWindow: 5, frenzyBonus: 0.1, enemySpeedMul: 1.08 } },
+    { id: 'arcane', icon: '🔮', name: '奧術', good: '技能傷害 +25%', cost: '普攻傷害 -20%', mods: { skillDmgMul: 1.25, basicDmgMul: 0.8 } }
+  ];
+  function drawSealChoices(count = 3) {
+    const pool = SEAL_POOL.slice();
+    for (let i = pool.length - 1; i > 0; i--) { // Fisher-Yates, 保證不重複
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool.slice(0, count);
+  }
+  function applySeal(seal) {
+    if (!battle || !seal) return;
+    battle.seal = seal;
+    const mods = defaultSealMods();
+    for (const [k, v] of Object.entries(seal.mods || {})) {
+      if (k === 'elemMul') Object.assign(mods.elemMul, v);
+      else mods[k] = v;
+    }
+    battle.sealMods = mods;
+    if (mods.wallMaxMul !== 1) { // 城牆上限類在選印記當下調整 (開局滿血, 同比例縮放)
+      battle.player.wallMaxHp = Math.max(100, Math.round(battle.player.wallMaxHp * mods.wallMaxMul));
+      battle.player.wallHp = Math.min(battle.player.wallHp, battle.player.wallMaxHp);
+    }
+    renderSealChip();
+  }
+  function renderSealChip() {
+    const chip = document.getElementById('sealChip');
+    if (!chip) return;
+    if (!battle || !battle.seal) { chip.style.display = 'none'; chip.textContent = ''; return; }
+    chip.style.display = 'block';
+    chip.textContent = `${battle.seal.icon} ${battle.seal.name}`;
+    chip.onclick = () => showToast(`${battle.seal.icon} ${battle.seal.name}: ${battle.seal.good}；${battle.seal.cost}`);
+  }
+  // 開局印記三選一: 選完才呼叫 onDone 接原本三選一流程; 戰鬥全程 paused, 不會卡死
+  function openSealModal(onDone) {
+    if (!battle || battle.ended) return;
+    battle.paused = true;
+    const panel = document.getElementById('modalPanel');
+    panel.innerHTML = `
+      <div style="text-align:center; font-size:17px; font-weight:900;">🖌️ 開局印記 · 本局規則三選一</div>
+      <div style="text-align:center; font-size:11px; color:#664f35; margin-top:2px;">每個印記都是一好一壞, 選一個決定這局的打法 (只影響本局)</div>
+      <div class="cards-grid" id="sealCards"></div>
+    `;
+    const grid = panel.querySelector('#sealCards');
+    drawSealChoices(3).forEach(seal => {
+      const card = document.createElement('div');
+      card.className = 'draft-card';
+      card.style.borderColor = '#e599f7';
+      card.innerHTML = `
+        <div class="draft-glyph">${seal.icon}</div>
+        <div class="draft-title">${seal.name}</div>
+        <div class="draft-desc" style="color:#2b8a3e; font-weight:800;">✅ ${seal.good}</div>
+        <div class="draft-desc" style="color:#c92a2a; font-weight:800;">⚠️ ${seal.cost}</div>
+      `;
+      card.onclick = () => {
+        ensureAudio(); playSfx('draft');
+        applySeal(seal);
+        closeModal();
+        showSkillBanner(`${seal.icon} 印記・${seal.name}`, '#e599f7');
+        if (battle && !battle.ended && typeof onDone === 'function') onDone();
+      };
+      grid.appendChild(card);
+    });
+    showModal();
+  }
+
+  // 技能進化: 升滿 Lv.4 後二選一, 依元素分方向; 同元素不同技能可各自選,
+  // 但效果以 hasEvolution「擁有該方向」判定一份, 不因多技能同方向而疊加。
+  const EVOLUTION_DEFS = {
+    thunder: {
+      A: { name: '連鎖擴散', icon: '🌩️', desc: '雷系命中濺射周圍最多 3 隻 (35% 傷害)' },
+      B: { name: '天罰', icon: '⚡', desc: '雷傷 +20%, 對首領/精英額外 +60%' }
+    },
+    fire: {
+      A: { name: '燎原', icon: '🔥', desc: '燃燒中的怪死亡時爆炸傷周圍並點燃' },
+      B: { name: '爆燃', icon: '🌋', desc: '火系傷害 +35% (含燃燒)' }
+    },
+    ice: {
+      A: { name: '永凍', icon: '🧊', desc: '冰命中延長凍結 0.4 秒, 或 35% 機率直接凍結' },
+      B: { name: '碎冰', icon: '💠', desc: '凍結中的怪受到傷害 +40%' }
+    },
+    poison: {
+      A: { name: '瘟疫', icon: '☠️', desc: '中毒怪死亡把一半毒層傳給周圍' },
+      B: { name: '腐蝕', icon: '🧪', desc: '毒傷 +40%, 中毒怪受全傷害 +15%' }
+    },
+    basic: {
+      A: { name: '疾射', icon: '⏩', desc: '普攻攻速 +20%' },
+      B: { name: '重箭', icon: '🎯', desc: '普攻傷害 +30%, 暴擊率 +10%' }
+    }
+  };
+  function hasEvolution(elem, dir) {
+    if (!battle || !battle.evolutions) return false;
+    return Object.entries(battle.evolutions).some(([id, d]) => d === dir && SPELL_DB[id] && SPELL_DB[id].elem === elem);
+  }
+  function isEliteEnemy(e) {
+    return !!(e && (e.isBoss || e.kind === 'golem' || e.kind === 'summoner' || e.kind === 'shielder'));
+  }
+  function queueEvolution(sp) {
+    if (!battle || !sp || battle.evolutions[sp.id]) return;
+    if (!battle.pendingEvolutions.includes(sp.id)) battle.pendingEvolutions.push(sp.id);
+  }
+  // 三選一/進化選完後的統一流程: 先清進化佇列, 再續三選一, 都沒了才 unpause
+  function processAfterDraft() {
+    if (!battle || battle.ended) return;
+    if (battle.pendingEvolutions.length > 0) { openEvolutionModal(battle.pendingEvolutions[0]); return; }
+    if (battle.pendingDrafts > 0) { openDraftModal(); return; }
+    battle.paused = false;
+  }
+  function openEvolutionModal(spellId) {
+    if (!battle || battle.ended) return;
+    const sp = SPELL_DB[spellId];
+    if (!sp) { battle.pendingEvolutions = battle.pendingEvolutions.filter(id => id !== spellId); processAfterDraft(); return; }
+    battle.paused = true;
+    const panel = document.getElementById('modalPanel');
+    panel.innerHTML = `
+      <div style="text-align:center; font-size:17px; font-weight:900;">⭐ ${sp.icon} ${sp.name} Lv.4 · 進化二選一</div>
+      <div style="text-align:center; font-size:11px; color:#664f35; margin-top:2px;">${ELEM_INFO[sp.elem].name}進化方向 (本局有效, 同方向效果不疊加)</div>
+      <div class="cards-grid" id="evoCards" style="grid-template-columns:1fr 1fr;"></div>
+    `;
+    const grid = panel.querySelector('#evoCards');
+    ['A', 'B'].forEach(dir => {
+      const def = EVOLUTION_DEFS[sp.elem][dir];
+      const card = document.createElement('div');
+      card.className = 'draft-card';
+      card.style.borderColor = '#ffd43b';
+      card.innerHTML = `
+        <div class="draft-glyph">${def.icon}</div>
+        <div class="draft-title">★${dir} ${def.name}</div>
+        <div class="draft-desc">${def.desc}</div>
+      `;
+      card.onclick = () => {
+        ensureAudio(); playSfx('levelup');
+        battle.evolutions[sp.id] = dir;
+        battle.pendingEvolutions = battle.pendingEvolutions.filter(id => id !== sp.id);
+        closeModal();
+        showSkillBanner(`⭐ ${sp.name} 進化：${def.name}!`, '#ffd43b');
+        renderSkillSlots();
+        processAfterDraft();
+      };
+      grid.appendChild(card);
+    });
+    showModal();
+  }
+
+  // 連擊 + 神筆狂暴: 擊殺累積, 逾時歸零; 15/30/50 連觸發 6 秒狂暴 (取最高檔, 刷新時間)
+  const COMBO_MILESTONES = [
+    { combo: 15, mul: 1.20, tier: 1 },
+    { combo: 30, mul: 1.35, tier: 2 },
+    { combo: 50, mul: 1.50, tier: 3 }
+  ];
+  function registerComboKill() {
+    if (!battle || battle.ended) return;
+    battle.combo++;
+    battle.comboBest = Math.max(battle.comboBest, battle.combo);
+    battle.comboTimer = battle.sealMods ? battle.sealMods.comboWindow : 3;
+    const hit = COMBO_MILESTONES.filter(m => battle.combo >= m.combo).pop();
+    const refreshTop = battle.combo >= 50 && battle.combo % 25 === 0; // 50 連後每 25 連刷新最高檔
+    if (hit && (hit.tier > battle.frenzyTier || (refreshTop && hit.tier === battle.frenzyTier))) {
+      battle.frenzyTier = hit.tier;
+      battle.frenzyMul = hit.mul + (battle.sealMods ? battle.sealMods.frenzyBonus : 0);
+      battle.frenzyTimer = 6;
+      showSkillBanner(`🖌️ 神筆狂暴 ${battle.combo} 連擊! 全傷害 +${Math.round((battle.frenzyMul - 1) * 100)}%`, '#ffd43b');
+      playSfx('resonance');
+      addRing(W * 0.5, H - 64, 110, '#ffd43b', 0.5, 'ring', 4);
+    }
+    renderComboHud();
+  }
+  function renderComboHud() {
+    const chip = document.getElementById('comboChip');
+    if (!chip) return;
+    if (!battle || battle.combo < 5) { chip.style.display = 'none'; chip.textContent = ''; chip.className = 'combo-chip'; return; }
+    chip.style.display = 'block';
+    chip.className = 'combo-chip' + (battle.frenzyTimer > 0 ? ' frenzy' : '');
+    const scale = 1 + Math.min(0.35, battle.combo * 0.006); // 連擊越高字越大
+    chip.style.fontSize = Math.round(12 * scale) + 'px';
+    chip.style.color = battle.combo >= 50 ? '#ff8787' : (battle.combo >= 30 ? '#ffa94d' : '#ffe066');
+    chip.textContent = battle.frenzyTimer > 0
+      ? `🔥 ${battle.combo} 連擊 · 狂暴 +${Math.round((battle.frenzyMul - 1) * 100)}% (${battle.frenzyTimer.toFixed(0)}s)`
+      : `🔥 ${battle.combo} 連擊`;
+  }
+
   function createBattleState(stage, mode = 'main') {
     const stats = calcPlayerStats();
     const baseWall = stats.wall;
@@ -1669,6 +1931,10 @@
       // v4.0 元素共鳴 (戰鬥內即時判定, 戰鬥結束即失效, 不寫入存檔)
       resonance: { overload: false, frostPoison: false, arrowEnchant: false, unity: false },
       unityTimer: RESONANCE_UNITY_WAVE_INTERVAL,
+      // v1.6.0 構築流派 (全部戰鬥內狀態, 結束失效, 不寫存檔): 開局印記 / 技能進化 / 連擊狂暴
+      seal: null, sealMods: defaultSealMods(),
+      evolutions: {}, pendingEvolutions: [],
+      combo: 0, comboTimer: 0, comboBest: 0, frenzyTimer: 0, frenzyMul: 1.0, frenzyTier: 0,
       level: 1, exp: 0, nextExp: 42,
       freeRefreshes: mode === 'boss' ? 5 : 2, rewardRefreshes: 2, knockbacksLeft: 1, superDrawLeft: 1,
       knockbackHoldTimer: 0, scrollSpawnTimer: 30, scrollActiveTimer: 0, rivalDrawTimer: 22,
@@ -1718,7 +1984,8 @@
           : '';
         const sec = (!isPassive && slot.cd > 0)
           ? `<div class="cd-sec">${slot.cd.toFixed(1)}s</div>` : '';
-        const lvTag = ready ? '就緒' : `Lv.${slot.lv}`;
+        const evoDir = battle.evolutions && battle.evolutions[slot.id]; // v1.6.0 進化標記 ★A/★B
+        const lvTag = (ready ? '就緒' : `Lv.${slot.lv}`) + (evoDir ? `★${evoDir}` : '');
         div.innerHTML = `${wipe}<div class="slot-icon">${sp.icon}</div><div class="slot-lv">${lvTag}</div>${sec}`;
       } else {
         div.innerHTML = `<span style="font-size:12px; color:#d8cbb0;">+</span>`;
@@ -1738,7 +2005,9 @@
     const sp = SPELL_DB[slot.id];
     if (!sp) return;
     const rangeTxt = sp.passive ? '普攻強化（全半場）' : `${rangeLabel(sp)} (${sp.rangePx}px)`;
-    tip.innerHTML = `${sp.icon} ${sp.name} Lv.${slot.lv}<br><span class="tip-range">射程：${rangeTxt}</span>`;
+    const evoDir = battle.evolutions && battle.evolutions[slot.id];
+    const evoTxt = evoDir ? `<br><span style="color:#ffd43b;">★${evoDir} 進化・${EVOLUTION_DEFS[sp.elem][evoDir].name}：${EVOLUTION_DEFS[sp.elem][evoDir].desc}</span>` : '';
+    tip.innerHTML = `${sp.icon} ${sp.name} Lv.${slot.lv}<br><span class="tip-range">射程：${rangeTxt}</span>${evoTxt}`;
     // 槽位在 app-shell 內的座標: skillSlots 位於 right:8px top:56px, 每格 48px + gap 7px
     const top = 56 + idx * (48 + 7);
     tip.style.right = '64px'; // 槽位左緣 (right:56px) 再留 8px 空隙
@@ -1846,8 +2115,8 @@
         applySpellDraft(sp, nextLv);
         closeModal();
         battle.pendingDrafts--;
-        if (battle.pendingDrafts > 0) openDraftModal();
-        else battle.paused = false;
+        if (nextLv >= 4) queueEvolution(sp); // v1.6.0: 升滿 Lv.4 緊接進化二選一 (排隊, 不卡三選一流程)
+        processAfterDraft();
       };
       grid.appendChild(card);
     });
@@ -2292,9 +2561,11 @@
       elem = st.elem; baseHp = isMinuteBoss ? 780 : 520; baseSpd = 23; baseDmg = isMinuteBoss ? 88 : 68; radius = isMinuteBoss ? 28 : 24;
     }
 
-    const hp = Math.round(baseHp * hpMult * sideMult);
+    // v1.6.0 印記只影響玩家半場敵人 (貪婪: 血+15% / 神筆: 速+8%), 對手半場不套
+    const smE = (side === 'player' && battle.sealMods) ? battle.sealMods : null;
+    const hp = Math.round(baseHp * hpMult * sideMult * (smE ? smE.enemyHpMul : 1));
     const maxShield = Math.round(hp * shieldRatio);
-    const spd = baseSpd * spdMult * (side === 'rival' && battle.rival.buffs.rage > 0 ? 1.55 : 1);
+    const spd = baseSpd * spdMult * (side === 'rival' && battle.rival.buffs.rage > 0 ? 1.55 : 1) * (smE ? smE.enemySpeedMul : 1);
     const x = forcedPos ? forcedPos.x : (32 + Math.random() * (W - 64));
     const y = forcedPos ? forcedPos.y : (isMain ? (side === 'player' ? splitY + 20 : splitY - 20) : 26);
 
@@ -2309,7 +2580,7 @@
       blinked: false, stealth: 0, hasteBuff: 0,
       hitFlash: 0, hitBounce: 0,
       freeze: 0, slow: 0, poison: 0, burn: 0, brittle: 0, weaken: 0, paralyzeFx: 0, chainBurn: false,
-      stun: 0, freezeExtend: 0 // v4.0: 萬箭附魔感電麻痺 / 霜毒侵蝕凍結延長累計
+      stun: 0, freezeExtend: 0, lastOverloadAt: -99 // v4.0 感電/凍結延長; v1.6.0 超載內部冷卻
     });
   }
 
@@ -2320,6 +2591,19 @@
     battle.time += dt;
     fxStep(dt, rawDt);
 
+    // v1.6.0 連擊衰減 (3 秒沒擊殺歸零, 神筆印記 5 秒) + 神筆狂暴計時 + 守護印記城牆回復
+    if (battle.combo > 0) {
+      battle.comboTimer -= dt;
+      if (battle.comboTimer <= 0) { battle.combo = 0; renderComboHud(); }
+    }
+    if (battle.frenzyTimer > 0) {
+      battle.frenzyTimer -= dt;
+      if (battle.frenzyTimer <= 0) { battle.frenzyMul = 1.0; battle.frenzyTier = 0; renderComboHud(); }
+    }
+    if (battle.sealMods && battle.sealMods.wallRegenPct > 0 && battle.player.wallHp > 0) {
+      battle.player.wallHp = Math.min(battle.player.wallMaxHp,
+        battle.player.wallHp + battle.player.wallMaxHp * battle.sealMods.wallRegenPct * dt);
+    }
     if (battle.shakeTimer > 0) battle.shakeTimer = Math.max(0, battle.shakeTimer - dt);
     if (battle.darkFlash > 0) battle.darkFlash = Math.max(0, battle.darkFlash - dt);
     if (battle.wallFlash > 0) battle.wallFlash = Math.max(0, battle.wallFlash - dt);
@@ -2487,7 +2771,7 @@
           side: 'player', x: W * 0.5, y: 120, hp: 9999999, maxHp: 9999999, spd: 8,
           dmg: 35, elem: 'fire', radius: 42, isBoss: true, attacking: false, atkTimer: 1.5,
           hitFlash: 0, hitBounce: 0, freeze: 0, slow: 0, poison: 0, burn: 0, brittle: 0, weaken: 0, paralyzeFx: 0, chainBurn: false,
-          stun: 0, freezeExtend: 0 // v4.0: 萬箭附魔感電麻痺 / 霜毒侵蝕凍結延長累計
+          stun: 0, freezeExtend: 0, lastOverloadAt: -99 // v4.0 感電/凍結延長; v1.6.0 超載內部冷卻
         });
       }
       if (battle.bossTimeLeft <= 0) { finishBattle(true); return; }
@@ -2554,7 +2838,7 @@
           p.burstQueue.push(bw * 0.12);
         }
         const curseSlow = battle.rivalCurses.length > 0 ? 1.18 : 1.0;
-        p.atkCd = p.atkInterval * curseSlow;
+        p.atkCd = p.atkInterval * curseSlow / ((battle.sealMods ? battle.sealMods.atkSpeedMul : 1) * (hasEvolution('basic', 'A') ? 1.2 : 1)); // v1.6.0 疾風印記/疾射進化攻速
         p.shotCounter++;
         const b2 = p.spellLvs.basic_2 || 0;
         if (b2 > 0 && p.shotCounter % (b2 >= 4 ? 2 : 3) === 0) {
@@ -2860,12 +3144,21 @@
 
       if (e.poison > 0) {
         // v4.0 元素共鳴: 霜毒侵蝕 - 凍結/緩速中的怪物, 中毒跳傷 x1.6
-        const poisonMult = (battle.resonance && battle.resonance.frostPoison && (e.freeze > 0 || e.slow > 0)) ? RESONANCE_FROST_TICK_MULT : 1.0;
+        let poisonMult = (battle.resonance && battle.resonance.frostPoison && (e.freeze > 0 || e.slow > 0)) ? RESONANCE_FROST_TICK_MULT : 1.0;
+        if (e.side === 'player') { // v1.6.0 毒 tick 套印記/腐蝕進化/狂暴 (tick 不走 damageEnemy, 在此補)
+          const smP = battle.sealMods || defaultSealMods();
+          poisonMult *= smP.dmgMul * (smP.elemMul.poison || 1) * (hasEvolution('poison', 'B') ? 1.4 : 1) * (battle.frenzyTimer > 0 ? battle.frenzyMul : 1);
+        }
         e.hp -= Math.max(2, e.maxHp * 0.018 * e.poison) * dt * poisonMult;
         if (Math.random() < 0.09 * e.poison) spawnParticle(e.x + (Math.random()-0.5)*18, e.y, 0, -28, 2.8, '#69db7c', 0.45, 'bubble', e.side);
       }
       if (e.burn > 0) {
-        e.burn -= dt; e.hp -= 18 * dt;
+        e.burn -= dt;
+        // v1.6.0 燃燒 tick 套印記/爆燃進化/狂暴
+        const burnMul = e.side === 'player'
+          ? (battle.sealMods ? battle.sealMods.dmgMul * (battle.sealMods.elemMul.fire || 1) : 1) * (hasEvolution('fire', 'B') ? 1.35 : 1) * (battle.frenzyTimer > 0 ? battle.frenzyMul : 1)
+          : 1;
+        e.hp -= 18 * burnMul * dt;
         if (Math.random() < 0.28) spawnParticle(e.x + (Math.random()-0.5)*16, e.y - 6, (Math.random()-0.5)*15, -36, 2.8, '#ff922b', 0.35, 'circle', e.side);
       }
       if (e.brittle > 0) e.brittle -= dt;
@@ -2930,7 +3223,21 @@
             p.activeSlots.forEach(sl => { if (sl.isPassive || SPELL_DB[sl.id]?.passive) return; sl.cd = Math.max(0, sl.cd - 0.3); }); // v3.7: 被動槽不參與 CD 縮減
             spawnParticle(e.x, e.y, (W - 26 - e.x) * 2.5, (140 - e.y) * 2.5, 3.8, '#63e6be', 0.42, 'spark');
           }
-          battle.exp += e.isBoss ? 45 : 13;
+          // v1.6.0 連擊累積 + 進化死亡效果 (燎原爆炸 / 瘟疫傳毒)
+          registerComboKill();
+          if (e.burn > 0 && hasEvolution('fire', 'A')) {
+            addRing(e.x, e.y, 78, '#ff5722', 0.36, 'ring', 4);
+            spawnBurst(e.x, e.y, 14, '#ff6b35', 125, 3.6, 0.4, 'circle');
+            addEffectText(e.x, e.y - 18, '🔥 燎原!', '#ffa94d');
+            battle.enemies.forEach(m => { if (m.side === 'player' && m !== e && m.hp > 0 && Math.hypot(m.x - e.x, m.y - e.y) <= 78) { damageEnemy(m, Math.round(p.atk * 0.9), 'fire', true, false); m.burn = Math.max(m.burn, 2.0); } });
+          }
+          if (e.poison > 0 && hasEvolution('poison', 'A')) {
+            const spread = Math.max(1, Math.ceil(e.poison / 2));
+            let spreadAny = false;
+            battle.enemies.forEach(m => { if (m.side === 'player' && m !== e && m.hp > 0 && Math.hypot(m.x - e.x, m.y - e.y) <= 88) { m.poison = Math.min(8, m.poison + spread); spreadAny = true; } });
+            if (spreadAny) { addRing(e.x, e.y, 88, '#69db7c', 0.36, 'ring', 3); addEffectText(e.x, e.y - 18, '☠️ 瘟疫擴散!', '#69db7c'); }
+          }
+          battle.exp += Math.round((e.isBoss ? 45 : 13) * (battle.sealMods ? battle.sealMods.expMul : 1)); // v1.6.0 貪婪印記經驗+40%
           if (battle.exp >= battle.nextExp) {
             battle.exp -= battle.nextExp; battle.level++;
             battle.nextExp = Math.round(battle.nextExp * 1.28);
@@ -3081,6 +3388,7 @@
       document.getElementById('hudWave').textContent = `波次 ${battle.wave}/${battle.maxWaves}`;
     }
     document.getElementById('hudLv').textContent = `Lv.${battle.level}`;
+    if (battle.combo >= 5) renderComboHud(); // v1.6.0: 狂暴倒數秒數即時更新
 
     if (battle.pendingDrafts > 0 && !battle.paused) { openDraftModal(); return; }
     if (battle.mode === 'main') {
@@ -3540,6 +3848,16 @@
     if (battle.fxFlash > 0) { // v1.5.0 全屏閃光
       ctx.fillStyle = `rgba(${battle.fxFlashColor},${(battle.fxFlash * 0.72).toFixed(3)})`;
       ctx.fillRect(0, 0, W, H);
+    }
+    // v1.6.0 神筆狂暴: 金色邊框脈動 + 主角光暈 (沿用預渲染 glowSprite, 無 shadowBlur)
+    if (battle.frenzyTimer > 0) {
+      const pulse = 0.35 + 0.25 * Math.sin(battle.time * 9);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255,212,59,${pulse.toFixed(3)})`; ctx.lineWidth = 5;
+      ctx.strokeRect(3, 3, W - 6, H - 6);
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.55;
+      ctx.drawImage(glowSprite('#ffd43b'), W * 0.5 - 62, H - 64 - 62, 124, 124);
+      ctx.restore();
     }
   }
 
@@ -4133,6 +4451,7 @@
     setBgmMode(mode === 'boss' ? 'boss' : 'battle'); // v4.0: 開戰切戰鬥曲 (Boss 模式直接緊張版)
     computeResonance(); // v4.0: 開局先算一次共鳴 (初始皆未啟用, 顯示灰色圖騰)
     renderSkillSlots();
+    renderSealChip(); renderComboHud(); // v1.6.0: 清掉上一局印記/連擊 HUD
 
     if (mode === 'main') {
       const panel = document.getElementById('modalPanel');
@@ -4141,14 +4460,13 @@
         <div class="cards-grid">${st.mobs.map(k => `<div class="draft-card" style="cursor:default;"><img src="${MOB_INTEL[k].img}" class="intel-sprite"/><div class="draft-title">${MOB_INTEL[k].name}</div><div class="draft-desc">${MOB_INTEL[k].desc}</div></div>`).join('')}</div>
         <button class="btn-action btn-primary" id="btnGoDraft">⚔️ 開始選擇首發技能</button>
       `;
-      panel.querySelector('#btnGoDraft').onclick = () => { closeModal(); battle.pendingDrafts = 1; openDraftModal(); };
+      // v1.6.0 流程: 怪物情報 → 開局印記三選一 → 首發技能三選一
+      panel.querySelector('#btnGoDraft').onclick = () => { closeModal(); openSealModal(() => { battle.pendingDrafts = 1; openDraftModal(); }); };
       showModal();
     } else if (mode === 'boss') {
-      battle.pendingDrafts = 10;
-      openDraftModal();
+      openSealModal(() => { battle.pendingDrafts = 10; openDraftModal(); });
     } else {
-      battle.pendingDrafts = 1;
-      openDraftModal();
+      openSealModal(() => { battle.pendingDrafts = 1; openDraftModal(); });
     }
   }
 
@@ -4301,8 +4619,13 @@
   document.getElementById('btnOverview').onclick = () => {
     if (!battle) return;
     battle.paused = true;
-    const rows = Object.entries(battle.player.spellLvs).map(([id, lv]) => `<div><b>${SPELL_DB[id].icon} ${SPELL_DB[id].name}</b> Lv.${lv}: ${SPELL_DB[id].evos[lv - 1]}</div>`).join('') || '尚未習得任何強化';
-    document.getElementById('modalPanel').innerHTML = `<div style="font-size:16px; font-weight:900; margin-bottom:8px;">📜 本局已選五系技能</div><div style="font-size:12px; line-height:1.6;">${rows}</div><button class="btn-action btn-primary" id="btnCloseOv">繼續戰鬥</button>`;
+    const rows = Object.entries(battle.player.spellLvs).map(([id, lv]) => {
+      const evoDir = battle.evolutions && battle.evolutions[id];
+      const evoTxt = evoDir ? ` <b style="color:#b8860b;">★${evoDir} ${EVOLUTION_DEFS[SPELL_DB[id].elem][evoDir].name}</b>` : '';
+      return `<div><b>${SPELL_DB[id].icon} ${SPELL_DB[id].name}</b> Lv.${lv}${evoTxt}: ${SPELL_DB[id].evos[lv - 1]}</div>`;
+    }).join('') || '尚未習得任何強化';
+    const sealRow = battle.seal ? `<div style="margin-bottom:6px;"><b>${battle.seal.icon} 印記・${battle.seal.name}</b>: ${battle.seal.good}；${battle.seal.cost}</div>` : '';
+    document.getElementById('modalPanel').innerHTML = `<div style="font-size:16px; font-weight:900; margin-bottom:8px;">📜 本局構築</div><div style="font-size:12px; line-height:1.6;">${sealRow}${rows}</div><button class="btn-action btn-primary" id="btnCloseOv">繼續戰鬥</button>`;
     document.getElementById('btnCloseOv').onclick = () => { closeModal(); battle.paused = false; };
     showModal();
   };
